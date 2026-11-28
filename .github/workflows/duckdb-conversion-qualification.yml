@@ -7,7 +7,12 @@ permissions:
   packages: read
 jobs:
   candidate:
-    runs-on: windows-latest
+    name: ${{ matrix.os }} qualification
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -22,14 +27,18 @@ jobs:
         run: dotnet nuget update source deltazulu-github --username "$GITHUB_ACTOR" --password "$GH_TOKEN" --store-password-in-clear-text --configfile NuGet.config
       - run: dotnet restore --locked-mode
       - run: dotnet list package --vulnerable --include-transitive
-      - name: Collect lock changes
+      - name: Verify committed lock graph
         shell: bash
-        run: git diff -- '**/packages.lock.json'
+        run: |
+          changes=$(git status --porcelain --untracked-files=all -- ':(glob)**/packages*.lock.json')
+          if [ -n "$changes" ]; then printf '%s\n' "$changes"; exit 1; fi
       - run: dotnet test tests/DeltaZulu.Platform.Tests/DeltaZulu.Platform.Tests.csproj -c Release --no-restore --filter "FullyQualifiedName~DuckDbScalarConversionTests|FullyQualifiedName~DuckDbValueReaderTests|FullyQualifiedName~QueryRuntimeDataOnlyTests" --logger "console;verbosity=detailed"
-      - name: Full Platform regression
-        run: dotnet test tests/DeltaZulu.Platform.Tests/DeltaZulu.Platform.Tests.csproj -c Release --no-build --no-restore --logger "console;verbosity=normal"
+      - name: Build solution
+        run: dotnet build -c Release --no-restore
+      - name: Full solution regression
+        run: dotnet test -c Release --no-build --no-restore --logger "console;verbosity=normal"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: candidate-lock-files
+          name: candidate-lock-files-${{ matrix.os }}
           path: '**/packages.lock.json'
