@@ -3,6 +3,11 @@ using System.Globalization;
 
 namespace DeltaZulu.Platform.Tests.Analytics.Spike;
 
+/// <summary>Provider characterisation and exact-conversion regression tests.</summary>
+/// <remarks>
+/// Characterisation tests log current behaviour, including known loss; passing them does not
+/// establish lossless conversion. See <see href="https://github.com/DeltaZulu-OU/docs/blob/master/reports/2026-11-28-duckdb-conversion-qualification.md">the qualification report</see>.
+/// </remarks>
 [TestClass]
 public sealed class DuckDbScalarConversionTests
 {
@@ -15,6 +20,8 @@ public sealed class DuckDbScalarConversionTests
         Console.WriteLine($"Native: {command.ExecuteScalar()}; Managed: {typeof(DuckDBConnection).Assembly.FullName}");
     }
 
+    // TODO(DB02): Recheck timestamp resolution and DateTime Kind on provider upgrades.
+    // TIMESTAMP has microsecond resolution; TIMESTAMP_NS retains only CLR-representable ticks.
     [TestMethod]
     public void TimestampReaderCharacterizesKindAndPrecision()
     {
@@ -30,6 +37,8 @@ public sealed class DuckDbScalarConversionTests
         }
     }
 
+    // FIXME(DB01): DuckDB.NET 1.5.6.1 GetDecimal silently narrows DECIMAL(38,30) 1e-30 to zero.
+    // Requalify the default conversion when upstream changes; exact DuckDBDecimal remains available.
     [TestMethod]
     public void DecimalReaderCharacterizesHighScale()
     {
@@ -41,6 +50,8 @@ public sealed class DuckDbScalarConversionTests
         Console.WriteLine($"Decimal: {reader.GetDecimal(0).ToString(CultureInfo.InvariantCulture)}");
     }
 
+    // Historical probe: negative aligned INTERVAL failed in 1.5.5.0 and passed in 1.5.6.1.
+    // Exact signed round trips are asserted separately by TemporalParametersRoundTripAfterReopen.
     [TestMethod]
     public void IntervalParameterCharacterizesNegativeDuration()
     {
@@ -60,6 +71,8 @@ public sealed class DuckDbScalarConversionTests
         }
     }
 
+    // TODO(DB08): Recheck whether the provider exposes logical aliases directly; both columns
+    // currently report Struct through GetDataTypeName despite distinct DESCRIBE declarations.
     [TestMethod]
     public void LogicalMetadataDistinguishesInetFromOrdinaryStruct()
     {
@@ -133,6 +146,9 @@ public sealed class DuckDbScalarConversionTests
         Assert.AreEqual(System.Text.Json.JsonValueKind.Null, map.RootElement.GetProperty("b").ValueKind);
     }
 
+    // TODO(DB04): Requalify native JSON on upgrades. NaN/Infinity are not strict JSON;
+    // INET exposes physical fields, non-string map keys become strings, and temporal/UUID
+    // values become strings. Valid JSON alone does not establish lossless KQL dynamic storage.
     [TestMethod]
     public void NativeJsonCharacterizesNonJsonScalarTypes()
     {
@@ -182,6 +198,7 @@ public sealed class DuckDbScalarConversionTests
         Assert.IsTrue(reader.IsDBNull(1));
     }
 
+    // Only microsecond-aligned values are asserted here; see the submicrosecond probe below.
     [TestMethod]
     [DataRow(1234560L)]
     [DataRow(-1234560L)]
@@ -240,6 +257,11 @@ public sealed class DuckDbScalarConversionTests
         Assert.AreEqual(decimal.Parse(value, CultureInfo.InvariantCulture), json.RootElement.GetProperty("value").GetDecimal());
     }
 
+    // TODO(DB02, DB06): Re-run on DuckDB.NET upgrades. 1.5.6.1 floors TIMESTAMPTZ
+    // to microseconds (+1/+9 ticks -> 0; -1/-9 -> -10 relative to epoch).
+    // INTERVAL truncates all four durations to zero. Native precision is one microsecond;
+    // a provider fix can signal narrowing but cannot make these types lossless at 100 ns.
+    // Keep this a characterisation probe until the temporal contract is approved.
     [TestMethod]
     [DataRow(1L)]
     [DataRow(-1L)]
@@ -261,6 +283,11 @@ public sealed class DuckDbScalarConversionTests
         Console.WriteLine($"Temporal parameter: input ticks={ticks}; instant delta ticks={(observedInstant - DateTimeOffset.UnixEpoch).Ticks}; duration ticks={observedDuration.Ticks}");
     }
 
+    // TODO(DB02): Recheck provider narrowing on upgrades. 1.5.6.1 truncates nanoseconds
+    // towards zero: .123456789 -> .1234567; epoch minus 1 ns -> epoch.
+    // FIXME(DB02): Upstream DateTimeExtensions.ToTimestampNsStruct uses unchecked
+    // multiplication of epoch-relative ticks by 100. Overflow risk is source-confirmed;
+    // reproduce parameter binding outside the supported range before claiming a runtime defect.
     [TestMethod]
     public void TimestampNsCharacterizesSubtickPrecision()
     {

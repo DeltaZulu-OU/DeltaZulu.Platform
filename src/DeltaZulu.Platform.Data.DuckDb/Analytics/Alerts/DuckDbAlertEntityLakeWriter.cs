@@ -53,5 +53,7 @@ public sealed class DuckDbAlertEntityLakeWriter(DuckDbConnectionFactory connecti
 
     private static string StringLiteral(string value) => $"'{value.Replace("'", "''", StringComparison.Ordinal)}'";
 
+    // TODO(DB02): ISO round-trip formatting does not guarantee exact native TIMESTAMP
+    // storage at 100 ns. Qualify entity persistence after the temporal contract is approved.
     private static string TimestampLiteral(DateTime value) => StringLiteral(value.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
 }

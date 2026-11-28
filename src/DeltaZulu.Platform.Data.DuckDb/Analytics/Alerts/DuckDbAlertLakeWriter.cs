@@ -66,5 +66,7 @@ public sealed class DuckDbAlertLakeWriter(DuckDbConnectionFactory connectionFact
 
     private static string NullableStringLiteral(string? value) => value is null ? "NULL" : StringLiteral(value);
 
+    // TODO(DB02): ISO round-trip formatting does not guarantee exact native TIMESTAMP
+    // storage at 100 ns. Qualify alert persistence after the temporal contract is approved.
     private static string TimestampLiteral(DateTime value) => StringLiteral(value.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
 }

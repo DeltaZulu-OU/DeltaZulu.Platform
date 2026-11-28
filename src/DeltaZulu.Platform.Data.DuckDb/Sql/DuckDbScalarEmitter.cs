@@ -403,6 +403,11 @@ internal sealed class DuckDbScalarEmitter
     /// Convert a timespan value to DuckDB INTERVAL literal.
     /// Handles both KQL string form ("7d", "2h") and .NET TimeSpan objects.
     /// </summary>
+    /// <remarks>
+    /// TODO(DB06): Native INTERVAL has microsecond resolution. Parsed TimeSpan literals
+    /// reject submicrosecond values; qualify the shorthand path and parameter binding
+    /// against the future KQL duration contract before claiming exact conversion.
+    /// </remarks>
     private static string EmitTimespan(object value)
     {
         var ts = Convert.ToString(value, CultureInfo.InvariantCulture)!;
@@ -538,6 +543,9 @@ internal sealed class DuckDbScalarEmitter
         return $"regexp_escape({emitted})";
     }
 
+    // TODO(DB02): KQL datetime has 100 ns resolution, but native TIMESTAMP has 1 us.
+    // Retain the existing literal guard; revisit representation and Kind handling only
+    // after the KQL temporal contract is approved. Provider fixes alone cannot add precision.
     private static string EmitTimestampLiteral(DateTime value)
     {
         var utc = value.Kind switch {

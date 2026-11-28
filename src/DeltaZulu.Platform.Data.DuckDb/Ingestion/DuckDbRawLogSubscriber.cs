@@ -113,6 +113,9 @@ public sealed class DuckDbRawLogSubscriber : IRawLogSubscriber, IDisposable
                 .Append(", CAST($").Append(rawLogParam).Append(" AS JSON), $").Append(rawTextParam)
                 .Append(')');
 
+            // TODO(DB02): DuckDB.NET narrows temporal parameters to native microseconds.
+            // Qualify this Dapper path against the approved temporal contract; do not
+            // blanket-reject or silently normalise ingest timestamps.
             parameters.Add(ingestTimeParam, item.IngestTimeUtc.UtcDateTime);
             parameters.Add(sourceNameParam, item.SourceName);
             parameters.Add(providerParam, item.Provider);

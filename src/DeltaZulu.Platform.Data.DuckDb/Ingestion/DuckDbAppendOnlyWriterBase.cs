@@ -66,6 +66,11 @@ public abstract class DuckDbAppendOnlyWriterBase<TSnapshot> : IDisposable
     /// bind parameter. <paramref name="nextParamIndex"/> is shared across every row
     /// in a batch so placeholder names stay unique across the whole statement.
     /// </summary>
+    /// <remarks>
+    /// TODO(DB02, DB06): Qualify temporal parameters through Dapper, including observation
+    /// window boundaries, after the temporal contract is approved. DuckDB.NET 1.5.6.1
+    /// narrows timestamp and interval parameters to native microsecond resolution.
+    /// </remarks>
     protected static void AppendRowPlaceholders(
         StringBuilder sql, DynamicParameters parameters, ref int nextParamIndex, params object?[] values)
     {
