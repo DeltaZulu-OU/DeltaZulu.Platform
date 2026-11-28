@@ -285,8 +285,8 @@ public sealed class DuckDbScalarConversionTests
 
     // TODO(DB02): Recheck provider narrowing on upgrades. 1.5.6.1 truncates nanoseconds
     // towards zero: .123456789 -> .1234567; epoch minus 1 ns -> epoch.
-    // FIXME(DB02): Upstream DateTimeExtensions.ToTimestampNsStruct uses unchecked
-    // multiplication of epoch-relative ticks by 100. Overflow risk is source-confirmed;
+    // FIXME(DB02): Upstream DateTimeExtensions.ToTimestampStruct(DateTime, DuckDBType)
+    // uses unchecked multiplication by 100 for TimestampNs. Overflow risk is source-confirmed;
     // reproduce parameter binding outside the supported range before claiming a runtime defect.
     [TestMethod]
     public void TimestampNsCharacterizesSubtickPrecision()
