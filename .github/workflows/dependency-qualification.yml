@@ -151,4 +151,60 @@ jobs:
                           assert (dep["resolved"],dep.get("contentHash")) == (actual["resolved"],actual.get("contentHash")), (p,target,name)
           print("Existing resolved package versions and content hashes unchanged.")
           PY
+          # Preserve the direct typed API failure as an explicit negative compatibility test.
+          if dotnet build tests/DeltaZulu.Platform.Tests/DeltaZulu.Platform.Tests.csproj -c Release --no-restore > "$RUNNER_TEMP/typed-build.log" 2>&1; then
+            echo "::error::The previously incompatible typed consumer compiled; reassess CON-0006 before changing the qualification."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import os, pathlib, re
+          log = pathlib.Path(os.environ["RUNNER_TEMP"], "typed-build.log").read_text()
+          errors = [line for line in log.splitlines() if re.search(r"error CS\d+:", line)]
+          assert errors and all("CS0012" in line and "KqlPackedConsumerCompatibilityTests.cs" in line and "PublicKeyToken=829a00acde12d551" in line for line in errors), log[-20000:]
+          print("Verified typed consumer incompatibility: CS0012 against signed Kusto.Language 9.2.0.0.")
+          print(errors[0])
+          PY
+          # Reflection is a diagnostic probe only, not a production integration workaround.
+          cat > tests/DeltaZulu.Platform.Tests/KqlPackedConsumerCompatibilityTests.cs <<'EOF'
+          using System;
+          using System.Collections;
+          using System.Linq;
+          using System.Reflection;
+          using Kusto.Language.Symbols;
+          using Microsoft.VisualStudio.TestTools.UnitTesting;
+          [TestClass]
+          public sealed class KqlPackedConsumerCompatibilityTests
+          {
+              [TestMethod]
+              public void PackedScalarContractRuntimeCoexistenceOnly()
+              {
+                  var host = Assembly.Load("DeltaZulu.Platform.Domain");
+                  var assembly = Assembly.Load("DeltaZulu.Kql");
+                  var kusto = typeof(ScalarSymbol).Assembly;
+                  Console.WriteLine(host.FullName);
+                  Console.WriteLine(assembly.FullName);
+                  Console.WriteLine(kusto.FullName);
+                  Assert.AreEqual(new Version("12.4.1.0"), kusto.GetName().Version);
+                  Assert.AreEqual(new Version("1.1.0.0"), assembly.GetName().Version);
+                  Assert.AreEqual(0, kusto.GetName().GetPublicKeyToken()?.Length ?? 0);
+                  var referenced = assembly.GetReferencedAssemblies().Single(x => x.Name == "Kusto.Language");
+                  Assert.AreEqual(new Version("9.2.0.0"), referenced.Version);
+                  Assert.AreEqual("829a00acde12d551", Convert.ToHexString(referenced.GetPublicKeyToken()!).ToLowerInvariant());
+                  var types = assembly.GetType("DeltaZulu.Kql.KqlTypes", true)!;
+                  var symbols = ((IEnumerable)types.GetProperty("All")!.GetValue(null)!).Cast<ScalarSymbol>().ToArray();
+                  Assert.AreEqual(10, symbols.Length);
+                  Assert.AreSame(ScalarTypes.Long, types.GetMethod("FromName")!.Invoke(null, new object[] { "long" }));
+                  Assert.AreEqual(typeof(long), types.GetMethod("ClrCarrier")!.Invoke(null, new object[] { ScalarTypes.Long }));
+                  object?[] normalizeArgs = { 42, ScalarTypes.Long, null, null };
+                  Assert.AreEqual(true, types.GetMethod("TryNormalize")!.Invoke(null, normalizeArgs));
+                  Assert.AreEqual("None", normalizeArgs[3]!.ToString());
+                  var value = normalizeArgs[2]!;
+                  Assert.AreEqual(42L, (long)value.GetType().GetProperty("Value")!.GetValue(value)!);
+                  object?[] nullArgs = { null, ScalarTypes.Long, null, null };
+                  Assert.AreEqual(true, types.GetMethod("TryNormalize")!.Invoke(null, nullArgs));
+                  Assert.AreEqual(true, nullArgs[2]!.GetType().GetProperty("IsNull")!.GetValue(nullArgs[2]));
+                  Assert.IsNull(types.GetMethod("FromName")!.Invoke(null, new object[] { "single" }));
+              }
+          }
+          EOF
           dotnet test tests/DeltaZulu.Platform.Tests/DeltaZulu.Platform.Tests.csproj -c Release --no-restore --logger "console;verbosity=normal"
