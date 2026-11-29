@@ -1,5 +1,6 @@
 <Project>
   <ItemGroup>
+    <PackageVersion Include="DeltaZulu.Kql" Version="[2.0.0]" />
     <PackageVersion Include="AngleSharp" Version="1.11.0" />
     <PackageVersion Include="Blazorade.Mermaid" Version="2.0.3" />
     <PackageVersion Include="CommunityToolkit.HighPerformance" Version="8.4.2" />
