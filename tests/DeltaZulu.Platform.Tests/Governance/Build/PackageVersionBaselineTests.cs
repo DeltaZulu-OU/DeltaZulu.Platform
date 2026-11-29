@@ -120,13 +120,42 @@ public sealed class PackageVersionBaselineTests
             "The Application layer must not reference the Web layer.");
     }
 
-    private static bool IsFloatingVersion(string version) =>
-        version.Contains('*', StringComparison.Ordinal)
-        || version.Contains('[', StringComparison.Ordinal)
-        || version.Contains(']', StringComparison.Ordinal)
-        || version.Contains('(', StringComparison.Ordinal)
-        || version.Contains(')', StringComparison.Ordinal)
-        || version.Contains(',', StringComparison.Ordinal);
+    [TestMethod]
+    [DataRow("12.4.1", false)]
+    [DataRow("[12.4.1]", false)]
+    [DataRow("12.*", true)]
+    [DataRow("[12.4.1,13.0.0)", true)]
+    [DataRow("[12.4.1,)", true)]
+    [DataRow("(12.4.1)", true)]
+    [DataRow("[]", true)]
+    public void VersionPolicy_AcceptsExactNuGetSyntaxButRejectsRanges(string version, bool expected)
+        => Assert.AreEqual(expected, IsFloatingVersion(version));
+
+    [TestMethod]
+    public void KustoVersion_EnforcesAcceptedVersionSpan()
+    {
+        var packages = XDocument.Load(Path.Combine(FindRepositoryRoot().FullName, "Directory.Packages.props"));
+        var version = packages.Descendants("PackageVersion")
+            .Single(element => (string?)element.Attribute("Include") == "Microsoft.Azure.Kusto.Language");
+        Assert.AreEqual("[12.4.1]", (string?)version.Attribute("Version"));
+    }
+
+    private static bool IsFloatingVersion(string version)
+    {
+        // A single inclusive NuGet version, [v], is an exact constraint, not a range.
+        if (version.Length > 2 && version[0] == '[' && version[^1] == ']')
+        {
+            version = version[1..^1];
+        }
+
+        return string.IsNullOrWhiteSpace(version)
+            || version.Contains('*', StringComparison.Ordinal)
+            || version.Contains('[', StringComparison.Ordinal)
+            || version.Contains(']', StringComparison.Ordinal)
+            || version.Contains('(', StringComparison.Ordinal)
+            || version.Contains(')', StringComparison.Ordinal)
+            || version.Contains(',', StringComparison.Ordinal);
+    }
 
     private static DirectoryInfo FindRepositoryRoot()
     {

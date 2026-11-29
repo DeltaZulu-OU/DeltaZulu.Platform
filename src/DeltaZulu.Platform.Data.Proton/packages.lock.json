@@ -189,7 +189,7 @@
         "type": "Project",
         "dependencies": {
           "Kusto.Toolkit": "[2.2.0, )",
-          "Microsoft.Azure.Kusto.Language": "[12.4.1, )"
+          "Microsoft.Azure.Kusto.Language": "[12.4.1, 12.4.1]"
         }
       },
       "Kusto.Toolkit": {
@@ -204,7 +204,7 @@
       },
       "Microsoft.Azure.Kusto.Language": {
         "type": "CentralTransitive",
-        "requested": "[12.4.1, )",
+        "requested": "[12.4.1, 12.4.1]",
         "resolved": "12.4.1",
         "contentHash": "dGBoTUv6G3060cLgWQwqHeKr5afhgXV+cMp0s8hBI8VHXt1EUgP9AqXgbJtnJFH8dmKUppX1YSzJpm5gFUQgVw=="
       },

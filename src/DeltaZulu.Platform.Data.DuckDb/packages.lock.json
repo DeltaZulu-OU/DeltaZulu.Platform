@@ -879,7 +879,7 @@
           "DeltaZulu.Platform.Domain": "[1.0.0, )",
           "Elsa": "[3.8.0, )",
           "Kusto.Toolkit": "[2.2.0, )",
-          "Microsoft.Azure.Kusto.Language": "[12.4.1, )",
+          "Microsoft.Azure.Kusto.Language": "[12.4.1, 12.4.1]",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.11, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.11, )",
           "Microsoft.Extensions.Options": "[10.0.11, )",
@@ -890,7 +890,7 @@
         "type": "Project",
         "dependencies": {
           "Kusto.Toolkit": "[2.2.0, )",
-          "Microsoft.Azure.Kusto.Language": "[12.4.1, )"
+          "Microsoft.Azure.Kusto.Language": "[12.4.1, 12.4.1]"
         }
       },
       "deltazulu.platform.ingestion": {
@@ -951,7 +951,7 @@
       },
       "Microsoft.Azure.Kusto.Language": {
         "type": "CentralTransitive",
-        "requested": "[12.4.1, )",
+        "requested": "[12.4.1, 12.4.1]",
         "resolved": "12.4.1",
         "contentHash": "dGBoTUv6G3060cLgWQwqHeKr5afhgXV+cMp0s8hBI8VHXt1EUgP9AqXgbJtnJFH8dmKUppX1YSzJpm5gFUQgVw=="
       },
