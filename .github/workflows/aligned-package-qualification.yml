@@ -1,0 +1,32 @@
+name: Aligned published package lock capture
+on:
+  push:
+    branches: [build/adopt-aligned-kusto]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Restore published packages and capture locks
+        shell: bash
+        env:
+          NuGetPackageSourceCredentials_deltazulu-github: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }};ValidAuthenticationTypes=Basic
+        run: |
+          set -euo pipefail
+          export NUGET_PACKAGES="$RUNNER_TEMP/qualified-feed-cache"
+          dotnet restore DeltaZulu.Platform.slnx --force-evaluate -p:RestoreLockedMode=false
+          printf '%s  %s\n' dd5c4b69554c1e6900124cc9b149ee837592ed053736f701ba7d0e4c923b1002 "$NUGET_PACKAGES/deltazulu.kql/2.0.0/deltazulu.kql.2.0.0.nupkg" | sha256sum -c -
+          while IFS= read -r path; do printf 'LOCKFILE %s %s\n' "$path" "$(base64 -w0 "$path")"; done < <(git diff --name-only -- ':(glob)**/packages.lock.json')
+          dotnet restore DeltaZulu.Platform.slnx --locked-mode
+          dotnet build DeltaZulu.Platform.slnx -c Release --no-restore
+          dotnet test DeltaZulu.Platform.slnx -c Release --no-build --no-restore
+          dotnet package list --project DeltaZulu.Platform.slnx --vulnerable --include-transitive --no-restore
