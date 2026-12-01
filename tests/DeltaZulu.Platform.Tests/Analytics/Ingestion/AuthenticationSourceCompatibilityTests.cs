@@ -59,8 +59,12 @@ public sealed class AuthenticationSourceCompatibilityTests
             parserViews: SchemaConventions.ParserViews,
             canonicalViews: SchemaConventions.CanonicalViews));
         var connection = factory.GetConnection();
-        connection.Execute("INSERT INTO bronze.windows_security_event (ingest_time, raw_log) VALUES (TIMESTAMP '2026-11-25', ?)",
-            new { raw_log = "{\"EventId\":4624,\"EventID\":4625}" });
+        using var command = connection.CreateCommand();
+        command.CommandText = "INSERT INTO bronze.windows_security_event (ingest_time, raw_log) VALUES (TIMESTAMP '2026-11-25', ?)";
+        var parameter = command.CreateParameter();
+        parameter.Value = "{\"EventId\":4624,\"EventID\":4625}";
+        command.Parameters.Add(parameter);
+        command.ExecuteNonQuery();
         Assert.AreEqual(1L, applier.QueryScalar("SELECT count(*) FROM bronze.windows_security_event"));
         Assert.AreEqual(0L, applier.QueryScalar("SELECT count(*) FROM golden.Authentication"));
     }
