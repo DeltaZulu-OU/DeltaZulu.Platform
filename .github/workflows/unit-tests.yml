@@ -14,7 +14,7 @@ on:
       - 'tests/**'
       - 'tools/**'
   push:
-    branches: [ main, master ]
+    branches: [ main, master, feat/reconcile-localstream-nrt-plan ]
     paths:
       - '.github/*.yml'
       - '.github/workflows/*.yml'
