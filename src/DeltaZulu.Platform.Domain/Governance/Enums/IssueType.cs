@@ -9,9 +9,6 @@ public enum IssueType
     /// <summary>SOC investigation linked to an external case system (FlowIntel, TheHive).</summary>
     Case = 0,
 
-    /// <summary>Legacy alias — superseded by <see cref="DetectionRequest"/>.</summary>
-    Request = 1,
-
     /// <summary>Propose a new detection rule or analytic.</summary>
     DetectionRequest = 2,
 

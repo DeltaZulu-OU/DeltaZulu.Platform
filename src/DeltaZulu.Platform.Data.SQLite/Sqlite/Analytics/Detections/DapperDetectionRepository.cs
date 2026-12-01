@@ -39,6 +39,9 @@ public sealed class DapperDetectionRepository : DapperRepositoryBase, IDetection
 
         CREATE INDEX IF NOT EXISTS idx_detections_enabled
             ON detections (is_enabled, updated_at_utc DESC);
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_detections_accepted_version
+            ON detections (accepted_version_id) WHERE accepted_version_id IS NOT NULL;
         """;
 
     private const string ListLatestSql =
@@ -221,32 +224,6 @@ public sealed class DapperDetectionRepository : DapperRepositoryBase, IDetection
     {
     }
 
-    public override async Task EnsureInitializedAsync(CancellationToken cancellationToken = default)
-    {
-        await base.EnsureInitializedAsync(cancellationToken);
-
-        await using var connection = await ConnectionFactory.OpenConnectionAsync(cancellationToken);
-        var columns = (await connection.QueryAsync<string>(new CommandDefinition(
-            "SELECT name FROM pragma_table_info('detections');", cancellationToken: cancellationToken)))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var migration in new[]
-        {
-            ("lookback_policy", "ALTER TABLE detections ADD COLUMN lookback_policy TEXT NULL;"),
-            ("materialization_mode", "ALTER TABLE detections ADD COLUMN materialization_mode TEXT NOT NULL DEFAULT 'PerResultRow';"),
-            ("accepted_version_id", "ALTER TABLE detections ADD COLUMN accepted_version_id TEXT NULL;")
-        })
-        {
-            if (!columns.Contains(migration.Item1))
-            {
-                await connection.ExecuteAsync(new CommandDefinition(migration.Item2, cancellationToken: cancellationToken));
-            }
-        }
-
-        await connection.ExecuteAsync(new CommandDefinition(
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_detections_accepted_version ON detections (accepted_version_id) WHERE accepted_version_id IS NOT NULL;",
-            cancellationToken: cancellationToken));
-    }
 
     public async Task<IReadOnlyList<DetectionRecord>> ListAsync(CancellationToken cancellationToken = default)
     {

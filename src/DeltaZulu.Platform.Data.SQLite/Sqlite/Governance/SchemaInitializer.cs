@@ -12,50 +12,22 @@ public static class SchemaInitializer
     {
         using var conn = new SqliteConnection(connectionString);
         conn.Open();
-        conn.Execute(Schema);
-        MigrateExistingData(conn);
-    }
-
-    private static void MigrateExistingData(SqliteConnection conn)
-    {
-        // Add columns to issues table that may not exist in older databases. SQLite does
-        // not support ALTER TABLE ... ADD COLUMN IF NOT EXISTS, so check table_info first.
-        AddColumnIfMissing(conn, "issues", "ext_case_system_type", "INTEGER NOT NULL DEFAULT 0");
-        AddColumnIfMissing(conn, "issues", "description", "TEXT");
-        AddColumnIfMissing(conn, "issues", "acceptance_criteria", "TEXT");
-        AddColumnIfMissing(conn, "issues", "data_source", "TEXT");
-        AddColumnIfMissing(conn, "issues", "platform", "TEXT");
-        AddColumnIfMissing(conn, "issues", "attack_technique_id", "TEXT");
-        AddColumnIfMissing(conn, "issues", "tlp", "TEXT");
-        AddColumnIfMissing(conn, "issues", "labels", "TEXT NOT NULL DEFAULT ''");
-
-        // Migrate detection lifecycle values from the old pre-acceptance name to Draft.
-        conn.Execute("UPDATE detections SET lifecycle = 'Draft' WHERE lifecycle = 'Conceived'");
-
-        // Migrate issue status values from the old 5-state enum to the 13-state machine.
-        conn.Execute("UPDATE issues SET status = 'New'    WHERE status = 'Open'");
-        conn.Execute("UPDATE issues SET status = 'Merged' WHERE status = 'Resolved'");
-        // InProgress, Blocked, Closed retain the same string names.
-    }
-
-    private static void AddColumnIfMissing(
-        SqliteConnection conn,
-        string tableName,
-        string columnName,
-        string columnDefinition)
-    {
-        var columns = conn.Query<SqliteColumnInfo>($"PRAGMA table_info({tableName})");
-        if (columns.Any(c => string.Equals(c.name, columnName, StringComparison.OrdinalIgnoreCase)))
+        using var tx = conn.BeginTransaction();
+        conn.Execute(Schema, transaction: tx);
+        var columns = conn.Query<string>("SELECT name FROM pragma_table_info('issues');", transaction: tx)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string[] requiredColumns =
+        [
+            "id", "key", "title", "type", "status", "ext_case_system",
+            "ext_case_external_id", "ext_case_url", "ext_case_system_type",
+            "description", "acceptance_criteria", "data_source", "platform",
+            "attack_technique_id", "tlp", "labels", "created_at", "updated_at"
+        ];
+        if (!requiredColumns.All(columns.Contains))
         {
-            return;
+            throw new InvalidDataException("Unsupported governance issues schema. Use a current-format database; existing data has not been migrated.");
         }
-
-        conn.Execute($"ALTER TABLE {tableName} ADD COLUMN {columnName} {columnDefinition}");
-    }
-
-    private sealed class SqliteColumnInfo
-    {
-        public string name { get; set; } = "";
+        tx.Commit();
     }
 
     private const string Schema = """

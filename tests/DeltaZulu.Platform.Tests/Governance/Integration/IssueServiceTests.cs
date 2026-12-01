@@ -22,7 +22,7 @@ public sealed class IssueServiceTests : IDisposable
         using (var scope = _host.CreateScope())
         {
             var svc = _host.Resolve<IssueService>(scope);
-            var issue = await svc.CreateIssueAsync("REQ-001", "Tune sign-in detection", IssueType.Request, ct: TestContext.CancellationToken);
+            var issue = await svc.CreateIssueAsync("REQ-001", "Tune sign-in detection", IssueType.DetectionRequest, ct: TestContext.CancellationToken);
             id = issue.Id;
             Assert.AreEqual(IssueStatus.New, issue.Status);
         }
@@ -33,7 +33,7 @@ public sealed class IssueServiceTests : IDisposable
             var loaded = await svc.GetByIdAsync(id, TestContext.CancellationToken);
             Assert.IsNotNull(loaded);
             Assert.AreEqual("REQ-001", loaded.Key);
-            Assert.AreEqual(IssueType.Request, loaded.Type);
+            Assert.AreEqual(IssueType.DetectionRequest, loaded.Type);
         }
     }
 
@@ -98,7 +98,7 @@ public sealed class IssueServiceTests : IDisposable
         using (var scope = _host.CreateScope())
         {
             var svc = _host.Resolve<IssueService>(scope);
-            var issue = await svc.CreateIssueAsync("REQ-010", "Request issue", IssueType.Request, ct: TestContext.CancellationToken);
+            var issue = await svc.CreateIssueAsync("REQ-010", "Request issue", IssueType.DetectionRequest, ct: TestContext.CancellationToken);
             id = issue.Id;
         }
 
@@ -119,28 +119,24 @@ public sealed class IssueServiceTests : IDisposable
     }
 
     [TestMethod]
-    public async Task GetByIdAsync_MapsLegacyIssueStatuses()
+    [DataRow("Open")]
+    [DataRow("Resolved")]
+    public async Task GetByIdAsync_RejectsUnsupportedIssueStatus(string status)
     {
-        var openId = IssueId.New();
-        var resolvedId = IssueId.New();
-
+        var id = IssueId.New();
         using (var scope = _host.CreateScope())
         {
             var session = _host.Resolve<DapperSession>(scope);
-            InsertLegacyIssue(session, openId, "LEG-OPEN", "Open");
-            InsertLegacyIssue(session, resolvedId, "LEG-RES", "Resolved");
+            InsertUnsupportedStatusIssue(session, id, "UNSUPPORTED", status);
         }
 
         using (var scope = _host.CreateScope())
         {
             var svc = _host.Resolve<IssueService>(scope);
-            var open = await svc.GetByIdAsync(openId, TestContext.CancellationToken);
-            var resolved = await svc.GetByIdAsync(resolvedId, TestContext.CancellationToken);
-
-            Assert.IsNotNull(open);
-            Assert.AreEqual(IssueStatus.New, open.Status);
-            Assert.IsNotNull(resolved);
-            Assert.AreEqual(IssueStatus.Merged, resolved.Status);
+            await Assert.ThrowsExactlyAsync<ArgumentException>(async () =>
+            {
+                await svc.GetByIdAsync(id, TestContext.CancellationToken);
+            });
         }
     }
 
@@ -150,7 +146,7 @@ public sealed class IssueServiceTests : IDisposable
         using (var scope = _host.CreateScope())
         {
             var svc = _host.Resolve<IssueService>(scope);
-            await svc.CreateIssueAsync("REQ-020", "A request", IssueType.Request, ct: TestContext.CancellationToken);
+            await svc.CreateIssueAsync("REQ-020", "A request", IssueType.DetectionRequest, ct: TestContext.CancellationToken);
             await svc.CreateFromExternalCaseAsync("CASE-020", "A case", "flowintel", "FI-1", ct: TestContext.CancellationToken);
         }
 
@@ -159,12 +155,12 @@ public sealed class IssueServiceTests : IDisposable
             var svc = _host.Resolve<IssueService>(scope);
             var list = await svc.ListAsync(TestContext.CancellationToken);
             Assert.HasCount(2, list);
-            Assert.Contains(i => i.Type == IssueType.Request, list);
+            Assert.Contains(i => i.Type == IssueType.DetectionRequest, list);
             Assert.Contains(i => i.Type == IssueType.Case, list);
         }
     }
 
-    private static void InsertLegacyIssue(DapperSession session, IssueId id, string key, string status)
+    private static void InsertUnsupportedStatusIssue(DapperSession session, IssueId id, string key, string status)
     {
         using var command = session.Connection.CreateCommand();
         command.Transaction = session.Transaction;
@@ -172,11 +168,11 @@ public sealed class IssueServiceTests : IDisposable
             INSERT INTO issues
                 (id, key, title, type, status, created_at, updated_at)
             VALUES
-                ($id, $key, $title, 'Request', $status, $now, $now)
+                ($id, $key, $title, 'DetectionRequest', $status, $now, $now)
             """;
         command.Parameters.AddWithValue("$id", id.Value.ToString());
         command.Parameters.AddWithValue("$key", key);
-        command.Parameters.AddWithValue("$title", $"Legacy {status} issue");
+        command.Parameters.AddWithValue("$title", $"Unsupported {status} issue");
         command.Parameters.AddWithValue("$status", status);
         command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
         command.ExecuteNonQuery();

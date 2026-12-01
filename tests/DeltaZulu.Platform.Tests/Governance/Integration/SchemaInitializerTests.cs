@@ -10,7 +10,7 @@ namespace DeltaZulu.Platform.Tests.Governance.Integration;
 [TestClass]
 public sealed class SchemaInitializerTests
 {
-    private static readonly string[] ExpectedMigratedIssueColumns =
+    private static readonly string[] ExpectedCurrentIssueColumns =
     [
         "ext_case_system_type",
         "description",
@@ -23,13 +23,12 @@ public sealed class SchemaInitializerTests
     ];
 
     [TestMethod]
-    public async Task Initialize_UpgradesLegacyIssuesTable_AndIssueRepositorySaveWorks()
+    public async Task Initialize_CreatesCurrentIssuesTable_AndIssueRepositorySaveWorks()
     {
-        var connectionString = $"Data Source=legacy-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+        var connectionString = $"Data Source=current-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
 
         await using var sentinel = new SqliteConnection(connectionString);
         await sentinel.OpenAsync(TestContext.CancellationToken);
-        CreateLegacyIssuesTable(sentinel);
 
         var services = new ServiceCollection();
         services.AddGovernancePersistence(connectionString);
@@ -38,16 +37,16 @@ public sealed class SchemaInitializerTests
 
         await using var provider = services.BuildServiceProvider();
 
-        CollectionAssert.IsSubsetOf(ExpectedMigratedIssueColumns, ReadColumnNames(sentinel));
+        CollectionAssert.IsSubsetOf(ExpectedCurrentIssueColumns, ReadColumnNames(sentinel));
 
         IssueId issueId;
         using (var scope = provider.CreateScope())
         {
             var issueService = scope.ServiceProvider.GetRequiredService<IssueService>();
             var issue = await issueService.CreateIssueAsync(
-                "LEG-MIG-001",
-                "Legacy migration issue",
-                IssueType.Request,
+                "CUR-001",
+                "Current schema issue",
+                IssueType.DetectionRequest,
                 TestContext.CancellationToken);
             issueId = issue.Id;
         }
@@ -76,7 +75,20 @@ public sealed class SchemaInitializerTests
         }
     }
 
-    private static void CreateLegacyIssuesTable(SqliteConnection conn)
+    [TestMethod]
+    public async Task Initialize_RejectsUnsupportedSchemaWithoutMigrating()
+    {
+        var connectionString = $"Data Source=unsupported-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+        await using var sentinel = new SqliteConnection(connectionString);
+        await sentinel.OpenAsync(TestContext.CancellationToken);
+        CreateUnsupportedIssuesTable(sentinel);
+        var before = ReadColumnNames(sentinel);
+
+        Assert.ThrowsExactly<InvalidDataException>(() => SchemaInitializer.Initialize(connectionString));
+        CollectionAssert.AreEqual(before, ReadColumnNames(sentinel));
+    }
+
+    private static void CreateUnsupportedIssuesTable(SqliteConnection conn)
     {
         using var command = conn.CreateCommand();
         command.CommandText = """
