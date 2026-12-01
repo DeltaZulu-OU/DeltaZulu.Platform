@@ -14,7 +14,7 @@ on:
       - 'tests/**'
       - 'tools/**'
   push:
-    branches: [ main, master, fix/schema-and-query-correctness ]
+    branches: [ main, master ]
     paths:
       - '.github/*.yml'
       - '.github/workflows/*.yml'
