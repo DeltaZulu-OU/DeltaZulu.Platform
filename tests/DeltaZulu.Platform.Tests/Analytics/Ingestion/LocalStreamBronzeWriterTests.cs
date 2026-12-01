@@ -1,3 +1,4 @@
+using Dapper;
 using DeltaZulu.LocalStream;
 using DeltaZulu.Platform.Data.DuckDb;
 using DeltaZulu.Platform.Data.DuckDb.Ingestion;
@@ -30,7 +31,7 @@ public sealed class LocalStreamBronzeWriterTests
                 new SchemaApplier(factory).ExecuteRaw("CREATE SCHEMA bronze; CREATE TABLE bronze.test_raw (ingest_time TIMESTAMP, source_name VARCHAR, provider VARCHAR, host VARCHAR, raw_log JSON, raw_text VARCHAR);");
                 using var writer = new LocalStreamBronzeWriter(factory, routes);
                 var publisher = new LocalStreamRawLogPublisher(host, "agent.raw");
-                var payload = new RawLogEnvelope("raw.test", DateTimeOffset.UtcNow, "test", "provider", "host", "{}");
+                var payload = new RawLogEnvelope("raw.test", DateTimeOffset.UtcNow, "test", "provider", "host", "  {}  ", " \t original event \r\n");
                 await publisher.PublishAsync(new RawLogBatch("batch-1", payload.Channel, [payload]));
                 var reader = host.CreateConsumer<RawLogEnvelope>("lake.bronze");
                 var count = 0;
@@ -51,6 +52,7 @@ public sealed class LocalStreamBronzeWriterTests
                 Assert.AreEqual(1, await consumer.DrainOnceAsync());
                 Assert.AreEqual(0, await consumer.DrainOnceAsync());
                 Assert.AreEqual(1L, new SchemaApplier(factory).QueryScalar("SELECT count(*) FROM bronze.test_raw"));
+                Assert.AreEqual(" \t original event \r\n", factory.GetConnection().QuerySingle<string>("SELECT raw_text FROM bronze.test_raw"));
             }
         }
         finally

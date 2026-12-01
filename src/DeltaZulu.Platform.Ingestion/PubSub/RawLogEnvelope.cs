@@ -26,9 +26,8 @@ public sealed record RawLogEnvelope(
             IngestTimeUtc = IngestTimeUtc.ToUniversalTime(),
             SourceName = SourceName.Trim(),
             Provider = Provider.Trim(),
-            Host = Host.Trim(),
-            RawLog = RawLog.Trim(),
-            RawText = RawText.Trim()
+            Host = Host.Trim()
+            // RawLog and RawText are evidence, not routing metadata. Preserve them verbatim.
         };
     }
 }

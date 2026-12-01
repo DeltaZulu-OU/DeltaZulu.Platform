@@ -8,6 +8,22 @@ namespace DeltaZulu.Platform.Tests.Analytics.Ingestion;
 public sealed class RawLogPubSubTests
 {
     [TestMethod]
+    public void Normalize_PreservesRawEvidenceAndUtcInstant()
+    {
+        const string raw = "  {\"message\":\" value \"} \r\n";
+        const string text = " \t original event \r\n";
+        var envelope = new RawLogEnvelope(" raw.test ", new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.FromHours(2)),
+            " source ", " provider ", " host ", raw, text);
+        var normalized = envelope.Normalize();
+        Assert.AreEqual(raw, normalized.RawLog);
+        Assert.AreEqual(text, normalized.RawText);
+        Assert.AreEqual("raw.test", normalized.Channel);
+        Assert.AreEqual(envelope.IngestTimeUtc.UtcTicks, normalized.IngestTimeUtc.UtcTicks);
+        Assert.AreEqual(TimeSpan.Zero, normalized.IngestTimeUtc.Offset);
+        Assert.AreEqual(normalized, normalized.Normalize());
+    }
+
+    [TestMethod]
     public void RawLogNdjsonCodec_RoundTripsRawLogEnvelope()
     {
         var input = new RawLogEnvelope(
