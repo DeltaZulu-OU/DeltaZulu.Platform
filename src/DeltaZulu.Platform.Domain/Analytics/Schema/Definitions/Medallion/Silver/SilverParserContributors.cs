@@ -71,11 +71,7 @@ public static class SilverParserContributors
 
         Map("Protocol", JsonText(Col("raw_log"), "$.Protocol")),
 
-        Map("ReportId", Fn(
-            "COALESCE",
-            WindowsRecordId(),
-            JsonText(Col("raw_log"), "$.RecordId"),
-            JsonText(Col("raw_log"), "$.EventID"))),
+        Map("ReportId", WindowsRecordId()),
 
         Map("AdditionalFields", Col("raw_log"))
      ],
@@ -318,10 +314,21 @@ public static class SilverParserContributors
         Eq(WindowsEventId(), Lit(eventId));
 
     private static ExprDef WindowsEventId() =>
-        Fn("COALESCE", JsonText(Col("raw_log"), "$.EventId"), JsonText(Col("raw_log"), "$.EventID"));
+        ConsistentAlias("$.EventId", "$.EventID");
 
     private static ExprDef WindowsRecordId() =>
-        Fn("COALESCE", JsonText(Col("raw_log"), "$.RecordId"), JsonText(Col("raw_log"), "$.EventRecordID"));
+        ConsistentAlias("$.RecordId", "$.EventRecordID");
+
+    // A conflicting pair does not establish an event type or a record identity.
+    // The original Bronze evidence remains intact; do not silently pick a winner.
+    private static ExprDef ConsistentAlias(string primaryPath, string alternatePath)
+    {
+        var primary = JsonText(Col("raw_log"), primaryPath);
+        var alternate = JsonText(Col("raw_log"), alternatePath);
+        return new CaseExpr(
+            [new CaseBranch(new BinaryExpr(primary, BinaryOp.Neq, alternate), Lit(null))],
+            Fn("COALESCE", primary, alternate));
+    }
 
     private static ProjectionDef[] EventTimeProjections(string path, bool sourceDefinesUtc = false, string? alternatePath = null)
     {

@@ -40,7 +40,8 @@ public enum LogicalDurationUnit
 {
     Milliseconds,
     Microseconds,
-    Nanoseconds
+    Nanoseconds,
+    Ticks
 }
 
 public enum RegistryProjectionTarget
@@ -148,7 +149,7 @@ public sealed record LogicalFieldType(
         ]);
 
     public static LogicalFieldType Duration(
-        LogicalDurationUnit unit = LogicalDurationUnit.Microseconds,
+        LogicalDurationUnit unit = LogicalDurationUnit.Ticks,
         bool nullable = true) =>
         new(LogicalFieldFamily.Duration, nullable, DurationUnit: unit, BackendMappings:
         [

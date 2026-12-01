@@ -241,7 +241,7 @@ public sealed partial class QueryRuntime
             }
 
             var plannerMermaid = _developerMode
-                ? TryExecuteExplainAnalyzeMermaid(sql, debugTrace)
+                ? TryExecuteExplainMermaid(sql, debugTrace)
                 : null;
 
             return QueryStreamResult.FromData(
@@ -286,11 +286,11 @@ public sealed partial class QueryRuntime
         }
     }
 
-    private string? TryExecuteExplainAnalyzeMermaid(string sql, List<string>? debugTrace)
+    private string? TryExecuteExplainMermaid(string sql, List<string>? debugTrace)
     {
         try
         {
-            var explainSql = $"EXPLAIN (ANALYZE, FORMAT MERMAID)\n{EnsureTerminatedSql(sql)}";
+            var explainSql = $"EXPLAIN (FORMAT MERMAID)\n{EnsureTerminatedSql(sql)}";
             var conn = _connectionFactory.GetConnection();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = explainSql;
@@ -317,14 +317,14 @@ public sealed partial class QueryRuntime
 
             var mermaid = string.Join(Environment.NewLine, mermaidDefinitions).Trim();
             debugTrace?.Add(string.IsNullOrWhiteSpace(mermaid)
-                ? "DuckDB EXPLAIN ANALYZE MERMAID returned no diagram."
-                : $"DuckDB EXPLAIN ANALYZE MERMAID complete: length={mermaid.Length}");
+                ? "DuckDB EXPLAIN MERMAID returned no diagram."
+                : $"DuckDB EXPLAIN MERMAID complete: length={mermaid.Length}");
 
             return string.IsNullOrWhiteSpace(mermaid) ? null : mermaid;
         }
         catch (DuckDBException ex)
         {
-            debugTrace?.Add($"DuckDB EXPLAIN ANALYZE MERMAID failed: {NormalizeDuckDbError(ex.Message)}");
+            debugTrace?.Add($"DuckDB EXPLAIN MERMAID failed: {NormalizeDuckDbError(ex.Message)}");
             return null;
         }
     }

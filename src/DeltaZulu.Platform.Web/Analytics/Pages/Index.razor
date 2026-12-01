@@ -311,11 +311,11 @@
     @if (_drawerMode == DrawerMode.Sql)
     {
         <section class="dz-code-drawer-diagram" aria-label="DuckDB SQL planner diagram section">
-            <h3>Planner diagram</h3>
+            <h3>Estimated planner diagram</h3>
             <DzMermaidDiagram Definition="@_result?.PlannerMermaid"
                               AriaLabel="DuckDB SQL planner Mermaid diagram"
                               EmptyTitle="No DuckDB planner diagram returned."
-                              EmptyDescription="DuckDB did not return Mermaid output for EXPLAIN (ANALYZE, FORMAT MERMAID)." />
+                              EmptyDescription="DuckDB did not return Mermaid output for EXPLAIN (FORMAT MERMAID)." />
         </section>
     }
 </DzCodeDrawer>

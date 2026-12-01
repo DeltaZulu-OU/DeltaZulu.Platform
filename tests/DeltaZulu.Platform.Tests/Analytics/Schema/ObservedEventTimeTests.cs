@@ -22,6 +22,13 @@ public sealed class ObservedEventTimeTests
     {
         using var connection = new DuckDBConnection("Data Source=:memory:");
         connection.Open();
+        // Source-declared UTC and offset-bearing instants must be independent of
+        // the database session's presentation zone.
+        using (var timezone = connection.CreateCommand())
+        {
+            timezone.CommandText = "SET TimeZone = 'America/New_York'";
+            timezone.ExecuteNonQuery();
+        }
         MedallionTestDatabase.CreateBronzeTables(connection);
         var view = MedallionSchemaCatalog.ParserViews.Single(v => v.Name == viewName);
         using var command = connection.CreateCommand();

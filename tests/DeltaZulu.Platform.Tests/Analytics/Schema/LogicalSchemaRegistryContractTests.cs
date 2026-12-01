@@ -25,7 +25,8 @@ public sealed class LogicalSchemaRegistryContractTests
         Assert.AreEqual("datetime", timestamp.BackendMappings.Single(m => m.Target == RegistryProjectionTarget.Kql).TypeName);
 
         Assert.AreEqual(LogicalFieldFamily.Duration, duration.Family);
-        Assert.AreEqual("Ticks", duration.DurationUnit.ToString());
+        Assert.AreEqual(LogicalDurationUnit.Ticks, duration.DurationUnit);
+        Assert.AreEqual(LogicalDurationUnit.Microseconds, LogicalFieldType.Duration(LogicalDurationUnit.Microseconds).DurationUnit);
         Assert.AreEqual("timespan", duration.BackendMappings.Single(m => m.Target == RegistryProjectionTarget.Kql).TypeName);
 
         Assert.AreEqual("ipv6", ip.BackendMappings.Single(m => m.Target == RegistryProjectionTarget.Proton).TypeName);

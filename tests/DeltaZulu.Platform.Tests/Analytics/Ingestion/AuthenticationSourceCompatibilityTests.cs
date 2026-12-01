@@ -49,7 +49,12 @@ public sealed class AuthenticationSourceCompatibilityTests
     }
 
     [TestMethod]
-    public void ConflictingEventIdAliases_DoNotClassifyAuthentication()
+    [DataRow("{\"EventId\":4624,\"EventID\":4625}", 0, null)]
+    [DataRow("{\"EventId\":4624,\"EventID\":4624,\"RecordId\":42,\"EventRecordID\":42}", 1, "42")]
+    [DataRow("{\"EventID\":4625,\"EventRecordID\":43}", 1, "43")]
+    [DataRow("{\"EventId\":4624,\"RecordId\":42,\"EventRecordID\":43}", 1, null)]
+    [DataRow("{\"EventId\":4624}", 1, null)]
+    public void EventAndRecordIdAliases_RequireConsistency(string raw, int expectedRows, string? expectedRecordId)
     {
         using var factory = new DuckDbConnectionFactory("DataSource=:memory:");
         var applier = new SchemaApplier(factory);
@@ -62,11 +67,13 @@ public sealed class AuthenticationSourceCompatibilityTests
         using var command = connection.CreateCommand();
         command.CommandText = "INSERT INTO bronze.windows_security_event (ingest_time, raw_log) VALUES (TIMESTAMP '2026-11-25', ?)";
         var parameter = command.CreateParameter();
-        parameter.Value = "{\"EventId\":4624,\"EventID\":4625}";
+        parameter.Value = raw;
         command.Parameters.Add(parameter);
         command.ExecuteNonQuery();
         Assert.AreEqual(1L, applier.QueryScalar("SELECT count(*) FROM bronze.windows_security_event"));
-        Assert.AreEqual(0L, applier.QueryScalar("SELECT count(*) FROM golden.Authentication"));
+        Assert.AreEqual((long)expectedRows, applier.QueryScalar("SELECT count(*) FROM golden.Authentication"));
+        if (expectedRows == 1)
+            Assert.AreEqual(expectedRecordId, connection.ExecuteScalar<string?>("SELECT ReportId FROM golden.Authentication"));
     }
 
     public TestContext TestContext { get; set; }

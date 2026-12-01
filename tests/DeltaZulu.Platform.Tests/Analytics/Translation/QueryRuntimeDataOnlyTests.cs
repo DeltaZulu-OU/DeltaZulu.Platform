@@ -322,6 +322,7 @@ public sealed class QueryRuntimeDataOnlyTests
             });
             Assert.IsTrue(result.Success);
             Assert.AreEqual(expected, seen);
+            Assert.IsNotNull(result.PlannerMermaid, "Developer diagnostics should retain a non-executing plan diagram.");
         }
         command.CommandText = "SELECT nextval('dz_developer_probe')";
         Assert.AreEqual(3L, command.ExecuteScalar());
