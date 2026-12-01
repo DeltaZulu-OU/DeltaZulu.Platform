@@ -302,6 +302,31 @@ public sealed class QueryRuntimeDataOnlyTests
         Assert.AreEqual("{\"n\":2}", second.GetValue(0, 0));
     }
 
+    [TestMethod]
+    public void DeveloperStream_ExecutesQueryOnlyOnce()
+    {
+        using var command = _factory.GetConnection().CreateCommand();
+        command.CommandText = "CREATE OR REPLACE SEQUENCE dz_developer_probe START 1";
+        command.ExecuteNonQuery();
+        var runtime = new QueryRuntime(CreateMedallionCatalog(), _factory, developerMode: true,
+            emitterFactory: new ConstantRelationalEmitterFactory("duckdb",
+                "SELECT nextval('dz_developer_probe') AS Value"));
+        const string kql = "ProcessEvent | take 1";
+        for (long expected = 1; expected <= 2; expected++)
+        {
+            long seen = 0;
+            var result = runtime.ExecuteStreamedDataOnly(kql, reader =>
+            {
+                seen = reader.GetInt64(0);
+                return true;
+            });
+            Assert.IsTrue(result.Success);
+            Assert.AreEqual(expected, seen);
+        }
+        command.CommandText = "SELECT nextval('dz_developer_probe')";
+        Assert.AreEqual(3L, command.ExecuteScalar());
+    }
+
     private static void AssertSuccess(QueryResult result)
     {
         if (!result.Success)

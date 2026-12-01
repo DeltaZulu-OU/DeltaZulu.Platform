@@ -48,5 +48,22 @@ public sealed class AuthenticationSourceCompatibilityTests
         Assert.AreEqual("42", factory.GetConnection().ExecuteScalar<string>("SELECT ReportId FROM golden.Authentication"));
     }
 
+    [TestMethod]
+    public void ConflictingEventIdAliases_DoNotClassifyAuthentication()
+    {
+        using var factory = new DuckDbConnectionFactory("DataSource=:memory:");
+        var applier = new SchemaApplier(factory);
+        applier.ApplyStatements(new SchemaEmitter().EmitAll(
+            rawTables: SchemaConventions.RawTables,
+            internalTables: SchemaConventions.InternalTables,
+            parserViews: SchemaConventions.ParserViews,
+            canonicalViews: SchemaConventions.CanonicalViews));
+        var connection = factory.GetConnection();
+        connection.Execute("INSERT INTO bronze.windows_security_event (ingest_time, raw_log) VALUES (TIMESTAMP '2026-11-25', ?)",
+            new { raw_log = "{\"EventId\":4624,\"EventID\":4625}" });
+        Assert.AreEqual(1L, applier.QueryScalar("SELECT count(*) FROM bronze.windows_security_event"));
+        Assert.AreEqual(0L, applier.QueryScalar("SELECT count(*) FROM golden.Authentication"));
+    }
+
     public TestContext TestContext { get; set; }
 }
