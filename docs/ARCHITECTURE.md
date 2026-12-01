@@ -309,8 +309,7 @@ Design-system enforcement rules:
 - Radius is binary: structural surfaces are sharp, action controls are pill-shaped, and only explicitly
   allowed inputs receive tiny softening. Medium panel/table/drawer radii are a design-system gap.
 - DeltaZulu tokens are authoritative. Hunting-era compatibility aliases such as `--hunt-*`, broad
-  `--bg-*`, and broad `--text-*` should be removed or isolated during migration instead of becoming a
-  permanent abstraction layer over the design system.
+  `--bg-*`, and broad `--text-*` should be removed directly after reconciling current consumers. DEC-0039 excludes transitional alias support solely for development versions.
 - Dashboard UI must use canonical primitives for tables, filters, toolbars, drawers, status badges,
   evidence panels, and state blocks. Components must cover empty, loading, degraded, error, disabled,
   selected, hover, focus, overflow, freshness, truncation, row-limit, source, and partial-result states.
@@ -430,7 +429,7 @@ evidence is now appended through DuckDB lake writers with no status column.
 `alerts`, `alert_entities`, `incident_candidates`, `candidate_alert_links`, and
 `candidate_evidence` are no longer listed in `AppStateTables` (the SQLite app-state attachment).
 Alerts and alert entities belong in the lake; incident tables still need their dedicated operations
-SQLite startup and migration path.
+SQLite current-schema startup and provisioning path. Historical development-schema migration is not required (DEC-0039).
 
 The `ApprovedViewCatalog` includes `AlertEvent` and `AlertEntity` canonical views so analysts can
 write KQL against lake alerts the same way they query `ProcessEvent`, `Dns`, and `NetworkSession`.

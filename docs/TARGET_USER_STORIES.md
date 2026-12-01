@@ -20,7 +20,7 @@ DeltaZulu Platform is one product with three module boundaries inside the unifie
 | Detection engineer | Author detection packages, validate syntax/fixtures, review diffs, and accept safe content into history. |
 | Reviewer | Approve or reject proposed detection-content changes with clear checks, diffs, and non-author approval guarantees. |
 | Operations responder | Monitor runs, investigate alerts, triage candidates, record outcomes, and request tuning work. |
-| Platform operator | Configure storage, identity, execution backends, migrations, health checks, retention, and recovery. |
+| Platform operator | Configure storage, identity, execution backends, current schema provisioning, health checks, retention, and recovery. |
 
 ## Production-v1 story map
 
@@ -44,8 +44,8 @@ DeltaZulu Platform is one product with three module boundaries inside the unifie
 | US-16 | Candidate correlation | As an operations responder, I can review explainable incident candidates. | Candidates group related alerts with rationale, scoring factors, entity/window context, evidence links, and deterministic dedupe behavior. |
 | US-17 | Suppression and enrichment | As an operations responder, I can see deterministic suppression/enrichment decisions. | Suppression never deletes raw alerts; enrichment facts are auditable; policy changes are attributable and testable. |
 | US-18 | Feedback loop | As a detection engineer, I can turn triage outcomes into tuning work. | False positives, missed context, suppression changes, and visibility gaps can create governed proposals or curated follow-up analytics. |
-| US-19 | Observability | As a platform operator, I can monitor health and failures. | Health checks cover SQLite, DuckDB, Git, Proton, background workers, migrations, lake writer lag, and schema drift. |
-| US-20 | Data lifecycle | As a platform operator, I can upgrade, back up, restore, retain, and recover platform data. | Migrations are versioned; production startup blocks unsafe defaults; runbooks cover backup/restore, failed runs, drift, and rollback. |
+| US-19 | Observability | As a platform operator, I can monitor health and failures. | Health checks cover SQLite, DuckDB, Git, Proton, background workers, current schema provisioning, lake writer lag, and schema drift. |
+| US-20 | Data lifecycle | As a platform operator, I can provision, back up, restore, retain, and recover current-format platform data. | Current schemas are validated; production startup blocks unsafe defaults; runbooks cover current-format backup/restore, failed runs, drift, and operational recovery. DEC-0039 excludes historical development-version upgrade, migration and downgrade support. |
 | US-21 | Scheduled/NRT execution | As an operations responder, I can run scheduled and near-real-time detections through Proton with traceable execution records. | Proton scheduled tasks and materialized views deploy through a controlled service; the mediation daemon records run windows, status, duration, diagnostics, result counts, alert counts, retries, and failures. |
 | US-22 | Append-only alert lake | As an operations responder, I can investigate immutable alert events and entities stored in the append-only data lake. | Alert events and entities are DuckDB lake records with no status column; materialization keys, evidence hash, rule hash, run ID, accepted version ID, and extracted entities are present; no upsert or update logic exists. |
 | US-23 | Operations module UI | As an operations responder, I can use dedicated Operations pages for detection runs, alert queues, alert detail, and incident candidates. | `/operations` routes exist; `OperationsModule` is registered; run list, alert queue, alert detail, entity views, incident candidate list, and operations health pages are usable; UI calls application services, not storage directly. |
