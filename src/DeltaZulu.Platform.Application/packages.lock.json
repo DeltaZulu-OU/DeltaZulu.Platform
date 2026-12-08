@@ -13,14 +13,14 @@
       },
       "Elsa": {
         "type": "Direct",
-        "requested": "[3.10.3, )",
-        "resolved": "3.10.3",
-        "contentHash": "JMDN9g9xyORvaIDdT/QUIJNDEl459GfAYMuWybD618oMvHRoPrOwsO8MKPPoOKs9LckQNXp8ryeiruWKVxKVMw==",
+        "requested": "[3.11.0, )",
+        "resolved": "3.11.0",
+        "contentHash": "R/NdHzjhsNbYMwqmzAOTQoIq4KcBSQVrzjxAHGFyYchRWvoInsN97UzxHfpRo34R2on1SmcQyIPFfwQ2QN+4UA==",
         "dependencies": {
-          "Elsa.Api.Common": "3.10.3",
-          "Elsa.Workflows.Core": "3.10.3",
-          "Elsa.Workflows.Management": "3.10.3",
-          "Elsa.Workflows.Runtime": "3.10.3",
+          "Elsa.Api.Common": "3.11.0",
+          "Elsa.Workflows.Core": "3.11.0",
+          "Elsa.Workflows.Management": "3.11.0",
+          "Elsa.Workflows.Runtime": "3.11.0",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.9",
           "Microsoft.Extensions.Hosting.Abstractions": "10.0.9",
           "Microsoft.Extensions.Logging": "10.0.9"
@@ -183,14 +183,14 @@
       },
       "Elsa.Api.Common": {
         "type": "Transitive",
-        "resolved": "3.10.3",
-        "contentHash": "vceivpuiRjAbd2WkxSO48JuG/XU/7wDzvZ2R/oaRtIHtPPZTM8LyNHMU1hQyQCQET80BHRukYMIvYVPg1yce6Q==",
+        "resolved": "3.11.0",
+        "contentHash": "bg+nTvLjcuHUWpncpvX65tbzao2Y/Nm0Yj60vLqqcVPH00cadJev1jHUZvrgpNDQ2OGc4o0pe9Knptx5+YbNpQ==",
         "dependencies": {
           "CShells.AspNetCore.Abstractions": "0.0.28",
           "CShells.FastEndpoints": "0.0.28",
           "CShells.FastEndpoints.Abstractions": "0.0.28",
-          "Elsa.Features": "3.10.3",
-          "Elsa.Workflows.Core": "3.10.3",
+          "Elsa.Features": "3.11.0",
+          "Elsa.Workflows.Core": "3.11.0",
           "FastEndpoints": "8.2.0",
           "FastEndpoints.Security": "8.2.0",
           "FastEndpoints.Swagger": "8.2.0"
@@ -198,23 +198,23 @@
       },
       "Elsa.Caching": {
         "type": "Transitive",
-        "resolved": "3.10.3",
-        "contentHash": "QWHFIEEj0b/pmERszYUo+yRp8WBTdo+yQsIJCG2KJQJjelQ6b28dt4mRYTgt3QNVFzmFWMB9Et/hoY1YyjASBQ==",
+        "resolved": "3.11.0",
+        "contentHash": "Qhw45Ltca7DP5K5s/zo8huKTZQQjki9r5p0eDifqrGZW6So0prSutDQFWNwmtNr31SmH0a/+6TNX1kDIbndU5w==",
         "dependencies": {
-          "Elsa.Features": "3.10.3",
+          "Elsa.Features": "3.11.0",
           "Microsoft.Extensions.Caching.Memory": "10.0.9",
           "Scrutor": "7.0.0"
         }
       },
       "Elsa.Common": {
         "type": "Transitive",
-        "resolved": "3.10.3",
-        "contentHash": "zMgdkwe2UVLYReqokW34yJbCbPf1i3MDAyUtGKQmc+C42gswpdKTKBNaEz5kx6rwSGy4PlPFr78oxzAKu+PXxg==",
+        "resolved": "3.11.0",
+        "contentHash": "/wsJAORLAK06k9lD7yBm/JXy/Hv96xFS5fCafoiPtnoF89VHVM35mlSkxCVm6BpzyE/zgy9BP7ZCSqjlQpdC5w==",
         "dependencies": {
           "Cronos": "0.11.1",
           "DistributedLock.Core": "1.0.9",
-          "Elsa.Features": "3.10.3",
-          "Elsa.Mediator": "3.10.3",
+          "Elsa.Features": "3.11.0",
+          "Elsa.Mediator": "3.11.0",
           "IronCompress": "1.7.0",
           "LinqKit.Core": "1.2.11",
           "Microsoft.Extensions.Configuration": "10.0.9",
@@ -224,19 +224,19 @@
       },
       "Elsa.Expressions": {
         "type": "Transitive",
-        "resolved": "3.10.3",
-        "contentHash": "WoVQjFjJ65lxpRHlfChTdfnG00TTSzlTMGpcWnoy+SNfg7hGFVGrLGwFNxvOPBNU+lt2f50rCmgOzLQHoN5NGg==",
+        "resolved": "3.11.0",
+        "contentHash": "04cFd0pJOADLxiLvxyjCC1AvtErSFr3WPp7d0Z1aMh7uGq1Lq71nhToY+2z4otcUpe/OrtvLCah2oUHVDQRBcQ==",
         "dependencies": {
-          "Elsa.Common": "3.10.3",
-          "Elsa.Features": "3.10.3",
+          "Elsa.Common": "3.11.0",
+          "Elsa.Features": "3.11.0",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.9",
           "Microsoft.Extensions.Options": "10.0.9"
         }
       },
       "Elsa.Features": {
         "type": "Transitive",
-        "resolved": "3.10.3",
-        "contentHash": "Ii27fR9y6Z7v4xsmmFlO9HewHFC6FG5z1PtVvKd6nNBBFV+P6Ex7sdl0Hc34L3J6EmAh0F0pLeQyr+OCzpqI6Q==",
+        "resolved": "3.11.0",
+        "contentHash": "TZvy/qnPQ5CKbCxE9K15WPrQyBfjR3wGPvW6M5/Fvm4WdV+etMqNk9KErT90VJhXtNINu3cerh3IPX/5XyXZXw==",
         "dependencies": {
           "CShells.Abstractions": "0.0.28",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.9",
@@ -245,17 +245,17 @@
       },
       "Elsa.KeyValues": {
         "type": "Transitive",
-        "resolved": "3.10.3",
-        "contentHash": "VvfKaBvjNcbaGd3KXDnGYSMxrPPZLFhPLUPGLQ+LVA0AjYZKmdVVymDJ1fOQbutB23104Ycxrz5UX9Miw89C+g==",
+        "resolved": "3.11.0",
+        "contentHash": "IgRex+ZWX/SlrU7N9GMOBi/Wvj8ZTra8rCVoLSV8PvrunOpes4CdB1awfCa5oH3yYP3HB6ARNr+XHpSt4wm3mQ==",
         "dependencies": {
-          "Elsa.Common": "3.10.3",
-          "Elsa.Features": "3.10.3"
+          "Elsa.Common": "3.11.0",
+          "Elsa.Features": "3.11.0"
         }
       },
       "Elsa.Mediator": {
         "type": "Transitive",
-        "resolved": "3.10.3",
-        "contentHash": "j4Nca01KSvGdordAzm43/90HAppk0kWptFH0DolOjZYOU8wwL2O0I2jM6uMG4FZCQlSxPy38pgpj+hsqUiVxQQ==",
+        "resolved": "3.11.0",
+        "contentHash": "88f5itrEC1yVY0MC9kA0YxY025vmgmYse06smHsoS+VCtVYz5hMMKWEH2oZL7YGO9kROsc5ZSkXSOyFaP86MdA==",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.9",
           "Microsoft.Extensions.Hosting.Abstractions": "10.0.9",
@@ -265,23 +265,22 @@
       },
       "Elsa.Tenants": {
         "type": "Transitive",
-        "resolved": "3.10.3",
-        "contentHash": "B9pgpdO6LVok50hbLYgLzOpLSvo7QOLQExJkeLpIyIapAmPTI89kRa/w7K6WQIWqwR8kMmvwTTkTseA5lU4s3A==",
+        "resolved": "3.11.0",
+        "contentHash": "fXz6aF7s6LTdQXqxmaC4mKFtA6J628hegecZIV5L/z/dr0Ud+PYG4/Vvjbsc1kmeyfSt3vVK27OHl5Yamlzn0g==",
         "dependencies": {
-          "Elsa.Api.Common": "3.10.3",
-          "Elsa.Common": "3.10.3",
-          "Elsa.Features": "3.10.3"
+          "Elsa.Api.Common": "3.11.0",
+          "Elsa.Common": "3.11.0",
+          "Elsa.Features": "3.11.0"
         }
       },
       "Elsa.Workflows.Core": {
         "type": "Transitive",
-        "resolved": "3.10.3",
-        "contentHash": "EONHvdOKEu9A6O705TUZ9JE96mZ9NTKoAlkKEpz3K6w4zoRC8826nVcL/emDnD/P5V94cQTK+/sJujQLKsbzAA==",
+        "resolved": "3.11.0",
+        "contentHash": "IP8JVC4/QqfgWi8rLSJL7LyNez7oo2T3Rr7I/MP+geqM5wW5YKGlfhbABkMX8pdHtnVuu/2ncN/YQJDhex8k+w==",
         "dependencies": {
-          "Elsa.Common": "3.10.3",
-          "Elsa.Expressions": "3.10.3",
+          "Elsa.Common": "3.11.0",
+          "Elsa.Expressions": "3.11.0",
           "Humanizer.Core": "3.0.10",
-          "JsonSchema.Net": "9.4.0",
           "Microsoft.Extensions.Hosting.Abstractions": "10.0.9",
           "Microsoft.Extensions.Logging": "10.0.9",
           "Microsoft.Extensions.Logging.Abstractions": "10.0.9",
@@ -292,12 +291,12 @@
       },
       "Elsa.Workflows.Management": {
         "type": "Transitive",
-        "resolved": "3.10.3",
-        "contentHash": "Tcd1ESX/S/R6YJSY0bQmpStDGvUKSoTUQI5/3AX3LI4Rb8G0j7c3Wg+IeUzqW6i6WkoZqXj1UZDtxgH25XkHpA==",
+        "resolved": "3.11.0",
+        "contentHash": "eZqNwJ8cLDKvOA7c1tVpQhA6AguVHTnPd5mKWKi8nKEo2RlUOwJyr13XwCHhys1AaPoM+wEFQfFezAzSa4jq9w==",
         "dependencies": {
-          "Elsa.Api.Common": "3.10.3",
-          "Elsa.Caching": "3.10.3",
-          "Elsa.Workflows.Core": "3.10.3",
+          "Elsa.Api.Common": "3.11.0",
+          "Elsa.Caching": "3.11.0",
+          "Elsa.Workflows.Core": "3.11.0",
           "Humanizer.Core": "3.0.10",
           "IronCompress": "1.7.0",
           "System.Linq.Dynamic.Core": "1.7.2"
@@ -305,15 +304,15 @@
       },
       "Elsa.Workflows.Runtime": {
         "type": "Transitive",
-        "resolved": "3.10.3",
-        "contentHash": "KG7/PnZZ2+1aRWrI87rJXBcbA3ClfBvPgYb1mbBbADUKqbP6FcoKcP9EWcVC6yaEgV+NJgDYZLbJP7xB+hxE1A==",
+        "resolved": "3.11.0",
+        "contentHash": "XniM1nEonpida4yqHEsMlpohK705qgrDkc7AlfvTBa6LSn4dg5nkcgVt4YpenJR2/aGXNE/Xs3QRUAIfYSqBAg==",
         "dependencies": {
           "DistributedLock.FileSystem": "1.0.3",
-          "Elsa.Caching": "3.10.3",
-          "Elsa.KeyValues": "3.10.3",
-          "Elsa.Tenants": "3.10.3",
-          "Elsa.Workflows.Core": "3.10.3",
-          "Elsa.Workflows.Management": "3.10.3",
+          "Elsa.Caching": "3.11.0",
+          "Elsa.KeyValues": "3.11.0",
+          "Elsa.Tenants": "3.11.0",
+          "Elsa.Workflows.Core": "3.11.0",
+          "Elsa.Workflows.Management": "3.11.0",
           "Microsoft.Extensions.DependencyInjection": "10.0.9",
           "Microsoft.Extensions.Diagnostics.HealthChecks": "10.0.9",
           "Microsoft.Extensions.Hosting.Abstractions": "10.0.9",
@@ -411,28 +410,6 @@
         "type": "Transitive",
         "resolved": "2025.2.4",
         "contentHash": "TwbgxAkXxY+vNEhNVx/QXjJ4vqxmepOjsgRvvImQPbHkHMMb4W+ahL3laMsxXKtNT7iMy+E1B3xkqao2hf1n3A=="
-      },
-      "Json.More.Net": {
-        "type": "Transitive",
-        "resolved": "3.0.1",
-        "contentHash": "fRctF2J2SILYG6wqP21drmeEODmCVkVQ/b3MndDu2fT1swfySyUgq7ePCk+aENGlDcIm05fyfjh9vcuqDEfv3w=="
-      },
-      "JsonPointer.Net": {
-        "type": "Transitive",
-        "resolved": "7.0.2",
-        "contentHash": "oClYHv2ooeRrtPZyC9sb/Za/ie5pGhjTbNHlAyFg4XOCyU+606FdoZKS7UdaWvtsPlrF+U2w0Ja3TRvn5+spyA==",
-        "dependencies": {
-          "Humanizer.Core": "3.0.10",
-          "Json.More.Net": "3.0.1"
-        }
-      },
-      "JsonSchema.Net": {
-        "type": "Transitive",
-        "resolved": "9.4.0",
-        "contentHash": "muE4nPuzbD9x5XA1mkXJNqX4mhz47oF3EY8qFLY1pyUY7lhXFKq65t/dSKIHeNSLBV17zwZuq24MD1em90rMNg==",
-        "dependencies": {
-          "JsonPointer.Net": "7.0.2"
-        }
       },
       "LinqKit.Core": {
         "type": "Transitive",
