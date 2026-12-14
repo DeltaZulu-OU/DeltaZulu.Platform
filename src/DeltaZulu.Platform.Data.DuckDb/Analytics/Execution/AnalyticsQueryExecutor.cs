@@ -101,11 +101,14 @@ public sealed partial class AnalyticsQueryExecutor : IAnalyticsQueryExecutor, ID
 
             if (result.DebugTrace.Count > 0 && _logger.IsEnabled(LogLevel.Debug))
             {
+                // The explicit Debug-level guard above prevents unnecessary trace formatting.
+#pragma warning disable CA1873
                 LogQueryDebugTrace(
                     request.Purpose,
                     result.DebugTrace.Count,
                     result.Success,
                     string.Join(" | ", result.DebugTrace));
+#pragma warning restore CA1873
             }
 
             return result;

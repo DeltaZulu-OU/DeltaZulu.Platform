@@ -185,6 +185,8 @@ public sealed partial class DashboardWidgetRunner
 
         var xColumn = rendered?.Directive.Binding.XColumn;
 
+        // The early Debug-level guard prevents unnecessary argument evaluation.
+#pragma warning disable CA1873
         LogWidgetExecution(
             widget.Id,
             widget.Title,
@@ -200,6 +202,7 @@ public sealed partial class DashboardWidgetRunner
             execution?.SavedQueryName,
             rendered?.QueryResult.RowCount,
             rendered?.QueryResult.ColumnCount);
+#pragma warning restore CA1873
     }
 
     [LoggerMessage(
