@@ -5,7 +5,7 @@ namespace DeltaZulu.Platform.Data.DuckDb.Sql;
 internal static class DuckDbSqlText
 {
     internal static string ColumnTypeSql(ColumnDef column) =>
-        column.DuckDbTypeOverride ?? column.DuckDbType.ToSql();
+        column.EffectiveDuckDbType.ToSql();
 
     /// <summary>
     /// Escape an identifier for DuckDB SQL.

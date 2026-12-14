@@ -182,7 +182,7 @@ public sealed class SchemaEmitter
         sb.Append(" AS\nSELECT\n");
 
         // Build column type lookup for typed NULL emission
-        var columnTypes = view.Columns.ToDictionary(c => c.Name, c => c.DuckDbType,
+        var columnTypes = view.Columns.ToDictionary(c => c.Name, c => c.EffectiveDuckDbType,
             StringComparer.OrdinalIgnoreCase);
 
         for (var i = 0; i < view.Mapping.Projections.Count; i++)

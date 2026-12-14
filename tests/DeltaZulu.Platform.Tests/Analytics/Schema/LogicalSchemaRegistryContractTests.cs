@@ -72,7 +72,7 @@ public sealed class LogicalSchemaRegistryContractTests
         Assert.IsFalse(table.Columns.Any(c => c.Name == "AgentBuild"));
         var amount = table.Columns.Single(c => c.Name == "TransactionAmount");
         Assert.AreEqual(DuckDbType.Decimal, amount.DuckDbType);
-        Assert.AreEqual("DECIMAL(18,2)", amount.DuckDbTypeOverride);
+        Assert.AreEqual("DECIMAL(18,2)", amount.EffectiveDuckDbType.ToSql());
     }
 
     [TestMethod]

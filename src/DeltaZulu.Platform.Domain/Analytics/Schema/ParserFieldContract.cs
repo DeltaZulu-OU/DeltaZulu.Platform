@@ -104,7 +104,25 @@ public static class LogicalSchemaProjection
     {
         var duck = Mapping(field.Type, RegistryProjectionTarget.DuckDb);
         var proton = Mapping(field.Type, RegistryProjectionTarget.Proton);
-        return new ColumnDef(field.Name, ToDuckDbType(field.Type.Family), ToKustoType(field.Type.Family), field.Type.Nullable, field.Description, duck.TypeName, proton.TypeName, field.Type);
+        var physical = field.Type.Family switch
+        {
+            LogicalFieldFamily.Decimal => DuckDbPhysicalType.Decimal(
+                field.Type.DecimalPrecision ?? throw new InvalidOperationException("Decimal precision is required."),
+                field.Type.DecimalScale ?? throw new InvalidOperationException("Decimal scale is required.")),
+            LogicalFieldFamily.Timestamp => DuckDbPhysicalType.Timestamp(
+                field.Type.TimestampPrecision ?? LogicalTimestampPrecision.Microseconds),
+            LogicalFieldFamily.Integer when field.Type.IntegerWidth == LogicalIntegerWidth.Int32 =>
+                DuckDbPhysicalType.Scalar(DuckDbType.Integer),
+            _ => DuckDbPhysicalType.Scalar(ToDuckDbType(field.Type.Family))
+        };
+
+        // Registry mappings are declarations, not executable fragments. Reject
+        // disagreement with typed metadata rather than choosing a silent coercion.
+        if (!string.Equals(physical.ToSql(), duck.TypeName, StringComparison.Ordinal))
+            throw new ArgumentException($"Field '{field.Name}' has inconsistent DuckDB mapping '{duck.TypeName}'.");
+
+        return new ColumnDef(field.Name, physical.Kind, ToKustoType(field.Type.Family), field.Type.Nullable,
+            field.Description, physical, proton.TypeName, field.Type);
     }
 
     /// <summary>

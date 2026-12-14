@@ -20,7 +20,7 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
         var applier = new SchemaApplier(factory);
         var table = new InternalTableDef("schema_probe", "decimal_probe",
             [new("amount", DuckDbType.Decimal, KustoType.Decimal,
-                DuckDbTypeOverride: "DECIMAL(18,2)")]);
+                PhysicalType: DuckDbPhysicalType.Decimal(18, 2))]);
 
         applier.ApplyStatements([new SchemaEmitter().EmitCreateTable(table)]);
 
@@ -41,7 +41,7 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
         var applier = new SchemaApplier(factory);
         var table = new InternalTableDef("schema_probe", "decimal_drift",
             [new("amount", DuckDbType.Decimal, KustoType.Decimal,
-                DuckDbTypeOverride: "DECIMAL(18,2)")]);
+                PhysicalType: DuckDbPhysicalType.Decimal(18, 2))]);
 
         applier.ExecuteDevelopmentSql($"CREATE TABLE schema_probe.decimal_drift (amount {storedType})");
 
@@ -53,18 +53,18 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
     }
 
     [TestMethod]
-    [DataRow("NUMERIC", "DECIMAL(18,3)")]
-    [DataRow("NUMERIC(18, 2)", "DECIMAL(18,2)")]
-    [DataRow("decimal(18, 2)", "DECIMAL(18,2)")]
-    public void Validator_AcceptsEquivalentDecimalDeclarations(string? declaredOverride, string actualType)
+    [DataRow("NUMERIC", 3)]
+    [DataRow("NUMERIC(18, 2)", 2)]
+    [DataRow("decimal(18, 2)", 2)]
+    public void Validator_AcceptsEquivalentDecimalDeclarations(string storedDeclaration, int scale)
     {
         using var factory = CreateFactory();
         var applier = new SchemaApplier(factory);
         var table = new InternalTableDef("schema_probe", "decimal_alias",
             [new("amount", DuckDbType.Decimal, KustoType.Decimal,
-                DuckDbTypeOverride: declaredOverride)]);
+                PhysicalType: DuckDbPhysicalType.Decimal(18, scale))]);
 
-        applier.ExecuteDevelopmentSql($"CREATE TABLE schema_probe.decimal_alias (amount {actualType})");
+        applier.ExecuteDevelopmentSql($"CREATE TABLE schema_probe.decimal_alias (amount {storedDeclaration})");
         Assert.IsEmpty(applier.Validate(table));
     }
 
@@ -87,12 +87,12 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
         var applier = new SchemaApplier(factory);
         var table = new InternalTableDef("schema_probe", "numeric_drift",
             [new("amount", DuckDbType.Decimal, KustoType.Decimal,
-                DuckDbTypeOverride: "NUMERIC")]);
+                PhysicalType: DuckDbPhysicalType.Decimal(18, 3))]);
 
         applier.ExecuteDevelopmentSql("CREATE TABLE schema_probe.numeric_drift (amount DOUBLE)");
         var mismatches = applier.Validate(table);
         Assert.HasCount(1, mismatches);
-        Assert.AreEqual("NUMERIC", mismatches[0].ExpectedType);
+        Assert.AreEqual("DECIMAL(18,3)", mismatches[0].ExpectedType);
         Assert.AreEqual("DOUBLE", mismatches[0].ActualType);
     }
 
@@ -104,7 +104,7 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
         var table = new InternalTableDef("schema_probe", "missing_decimal",
             [new("id", DuckDbType.Integer, KustoType.Int),
              new("amount", DuckDbType.Decimal, KustoType.Decimal,
-                 DuckDbTypeOverride: "DECIMAL(18,2)")]);
+                 PhysicalType: DuckDbPhysicalType.Decimal(18, 2))]);
 
         applier.ExecuteDevelopmentSql("CREATE TABLE schema_probe.missing_decimal (id INTEGER)");
         var mismatches = applier.Validate(table);
@@ -344,6 +344,47 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
         Assert.Contains(m => m.ColumnName == "first_value" && m.ActualType == "ORDINAL 2", mismatches);
         Assert.Contains(m => m.ColumnName == "missing_value" && m.ActualType == "MISSING", mismatches);
         Assert.Contains(m => m.ColumnName == "extra_value" && m.ExpectedType == "NOT_EXPECTED", mismatches);
+    }
+
+    [TestMethod]
+    public void TypedNullProjection_PreservesPhysicalDecimalAndTimestampTypes()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var source = new InternalTableDef("schema_probe", "typed_null_source",
+            [new("id", DuckDbType.Integer, KustoType.Int)]);
+        var columns = new ColumnDef[]
+        {
+            new("amount", DuckDbType.Decimal, KustoType.Decimal,
+                PhysicalType: DuckDbPhysicalType.Decimal(18, 2)),
+            new("observed_at", DuckDbType.Timestamp, KustoType.DateTime,
+                PhysicalType: DuckDbPhysicalType.Timestamp(LogicalTimestampPrecision.Nanoseconds))
+        };
+        var mapping = new DeltaZulu.Platform.Domain.Analytics.Mapping.MappingQueryDef(
+            "schema_probe.typed_null_source", null,
+            [new("amount", new DeltaZulu.Platform.Domain.Analytics.Mapping.LiteralExpr(null)),
+             new("observed_at", new DeltaZulu.Platform.Domain.Analytics.Mapping.LiteralExpr(null))]);
+        var view = new ParserViewDef("schema_probe", "typed_null_view", "test", "test", mapping, columns);
+
+        applier.ApplyStatements(new SchemaEmitter().EmitAll([], [source], [view], []));
+        applier.ExecuteDevelopmentSql("INSERT INTO schema_probe.typed_null_source VALUES (1)");
+
+        Assert.IsEmpty(applier.Validate(view));
+        Assert.AreEqual("DECIMAL(18,2)", ReadScalar(factory, "SELECT typeof(amount) FROM schema_probe.typed_null_view"));
+        Assert.AreEqual("TIMESTAMP_NS", ReadScalar(factory, "SELECT typeof(observed_at) FROM schema_probe.typed_null_view"));
+        Assert.AreEqual(1L, applier.QueryDevelopmentScalar(
+            "SELECT count(*) FROM schema_probe.typed_null_view WHERE amount IS NULL AND observed_at IS NULL"));
+    }
+
+    [TestMethod]
+    public void PhysicalType_RejectsInvalidDecimalParametersAndConflictingKind()
+    {
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => DuckDbPhysicalType.Decimal(39, 2));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => DuckDbPhysicalType.Decimal(18, 19));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => DuckDbPhysicalType.Decimal(18, -1));
+        var column = new ColumnDef("value", DuckDbType.Integer, KustoType.Int,
+            PhysicalType: DuckDbPhysicalType.Decimal(18, 2));
+        Assert.ThrowsExactly<InvalidOperationException>(() => column.EffectiveDuckDbType.ToSql());
     }
 
     [TestMethod]

@@ -11,9 +11,22 @@ public sealed record ColumnDef(
     KustoType KustoType,
     bool Nullable = true,
     string? Description = null,
-    string? DuckDbTypeOverride = null,
+    DuckDbPhysicalType? PhysicalType = null,
     string? ProtonTypeOverride = null,
-    LogicalFieldType? LogicalType = null);
+    LogicalFieldType? LogicalType = null)
+{
+    public DuckDbPhysicalType EffectiveDuckDbType
+    {
+        get
+        {
+            if (PhysicalType is null)
+                return DuckDbPhysicalType.Scalar(DuckDbType);
+            if (PhysicalType.Kind != DuckDbType)
+                throw new InvalidOperationException($"Column '{Name}' has inconsistent DuckDB type declarations.");
+            return PhysicalType;
+        }
+    }
+}
 
 /// <summary>
 /// Base for all schema objects that have a schema, name, and column list.
