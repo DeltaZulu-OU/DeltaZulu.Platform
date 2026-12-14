@@ -277,6 +277,76 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
     }
 
     [TestMethod]
+    public void Validator_DetectsReorderedSameTypeTableColumns()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var expected = new InternalTableDef("schema_probe", "order_probe",
+            [new("tenant_id", DuckDbType.Varchar, KustoType.String),
+             new("agent_id", DuckDbType.Varchar, KustoType.String)]);
+
+        applier.ExecuteDevelopmentSql("CREATE TABLE schema_probe.order_probe (agent_id VARCHAR, tenant_id VARCHAR)");
+
+        var mismatches = applier.Validate(expected);
+        Assert.HasCount(2, mismatches);
+        Assert.AreEqual("tenant_id", mismatches[0].ColumnName);
+        Assert.AreEqual("ORDINAL 1", mismatches[0].ExpectedType);
+        Assert.AreEqual("ORDINAL 2", mismatches[0].ActualType);
+        Assert.AreEqual("agent_id", mismatches[1].ColumnName);
+        Assert.AreEqual("ORDINAL 2", mismatches[1].ExpectedType);
+        Assert.AreEqual("ORDINAL 1", mismatches[1].ActualType);
+    }
+
+    [TestMethod]
+    public void Validator_DetectsReorderedViewColumns()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var expected = new InternalViewDef("schema_probe", "order_view",
+            "SELECT 1 AS first_value, 2 AS second_value",
+            [new("first_value", DuckDbType.Integer, KustoType.Int),
+             new("second_value", DuckDbType.Integer, KustoType.Int)]);
+
+        applier.ExecuteDevelopmentSql("CREATE VIEW schema_probe.order_view AS SELECT 2 AS second_value, 1 AS first_value");
+
+        var mismatches = applier.Validate(expected);
+        Assert.HasCount(2, mismatches);
+        Assert.AreEqual("ORDINAL 2", mismatches[0].ActualType);
+        Assert.AreEqual("ORDINAL 1", mismatches[1].ActualType);
+    }
+
+    [TestMethod]
+    public void Validator_AcceptsMatchingOrderWithCaseInsensitiveNames()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var expected = new InternalTableDef("schema_probe", "case_probe",
+            [new("FirstValue", DuckDbType.Integer, KustoType.Int),
+             new("SecondValue", DuckDbType.Integer, KustoType.Int)]);
+
+        applier.ExecuteDevelopmentSql("CREATE TABLE schema_probe.case_probe (firstvalue INTEGER, secondvalue INTEGER)");
+        Assert.IsEmpty(applier.Validate(expected));
+    }
+
+    [TestMethod]
+    public void Validator_ReportsMissingExtraAndDisplacedColumns()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var expected = new InternalTableDef("schema_probe", "shape_probe",
+            [new("first_value", DuckDbType.Integer, KustoType.Int),
+             new("missing_value", DuckDbType.Integer, KustoType.Int)]);
+
+        applier.ExecuteDevelopmentSql("CREATE TABLE schema_probe.shape_probe (extra_value INTEGER, first_value INTEGER)");
+
+        var mismatches = applier.Validate(expected);
+        Assert.HasCount(3, mismatches);
+        Assert.Contains(m => m.ColumnName == "first_value" && m.ActualType == "ORDINAL 2", mismatches);
+        Assert.Contains(m => m.ColumnName == "missing_value" && m.ActualType == "MISSING", mismatches);
+        Assert.Contains(m => m.ColumnName == "extra_value" && m.ExpectedType == "NOT_EXPECTED", mismatches);
+    }
+
+    [TestMethod]
     public void Validator_AcceptsMatchingIntegerTable()
     {
         using var factory = CreateFactory();

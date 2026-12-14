@@ -43,7 +43,7 @@ public sealed class SchemaApplierDapperTests
     }
 
     [TestMethod]
-    public void Validate_MapsDuckDbDescribeOutputThroughDapper()
+    public void Validate_MapsOrderedDuckDbDescribeOutput()
     {
         using var factory = new DuckDbConnectionFactory("DataSource=:memory:");
         var applier = new SchemaApplier(factory);
@@ -60,7 +60,7 @@ public sealed class SchemaApplierDapperTests
                 new ColumnDef("DeviceName", DuckDbType.Varchar, KustoType.String),
                 new ColumnDef("EventId", DuckDbType.Integer, KustoType.Int)
             ],
-            "Dapper DESCRIBE mapping test");
+            "Ordered DESCRIBE mapping test");
 
         var mismatches = applier.Validate(expected);
 

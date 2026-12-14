@@ -11,7 +11,7 @@ namespace DeltaZulu.Platform.Data.DuckDb;
 /// </para>
 /// <para>
 /// This class is schema infrastructure, not application persistence. It uses
-/// Dapper for fixed-shape execution and metadata reads. Dynamic KQL execution
+/// Dapper for fixed-shape execution and a native reader for ordered metadata. Dynamic KQL execution
 /// remains in QueryRuntime because it requires DuckDB.NET readers and
 /// provider-specific value handling.
 /// </para>
@@ -91,7 +91,7 @@ public sealed class SchemaApplier
 
     /// <summary>
     /// Validate that a view or table matches the expected column contract.
-    /// Check physical nullability for tables, not inferred view nullability.
+    /// Check column order for tables and views, and physical nullability for tables.
     /// Returns a list of mismatches (empty = valid).
     /// </summary>
     public IReadOnlyList<SchemaMismatch> Validate(SchemaObjectDef expected)
@@ -104,14 +104,23 @@ public sealed class SchemaApplier
         var canonicalTypes = new Dictionary<string, string>(StringComparer.Ordinal);
         var validateNullability = expected is RawTableDef or InternalTableDef;
 
-        foreach (var col in expected.Columns)
+        for (var ordinal = 0; ordinal < expected.Columns.Count; ordinal++)
         {
+            var col = expected.Columns[ordinal];
             var declaredType = DuckDbSqlText.ColumnTypeSql(col);
             if (!actual.TryGetValue(col.Name, out var actualColumn))
             {
                 mismatches.Add(new SchemaMismatch(col.Name, declaredType, "MISSING",
                     $"Column '{col.Name}' not found in {expected.QualifiedName}"));
                 continue;
+            }
+
+            if (actualColumn.Ordinal != ordinal)
+            {
+                var expectedPosition = $"ORDINAL {ordinal + 1}";
+                var actualPosition = $"ORDINAL {actualColumn.Ordinal + 1}";
+                mismatches.Add(new SchemaMismatch(col.Name, expectedPosition, actualPosition,
+                    $"Column '{col.Name}' order mismatch: expected position {ordinal + 1}, got {actualColumn.Ordinal + 1}"));
             }
 
             var actualType = actualColumn.ColumnType;
@@ -158,22 +167,25 @@ public sealed class SchemaApplier
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(qualifiedName);
 
-        var conn = _connectionFactory.GetConnection();
+        using var command = _connectionFactory.GetConnection().CreateCommand();
+        command.CommandText = $"DESCRIBE {qualifiedName}";
+        using var reader = command.ExecuteReader();
 
-        // DuckDB DESCRIBE returns snake_case columns such as column_name and column_type.
-        // Alias them explicitly so Dapper materializes DescribeRow correctly.
-        var rows = conn.Query<DescribeRow>(
-            $"SELECT column_name AS ColumnName, column_type AS ColumnType, \"null\" AS IsNullable FROM (DESCRIBE {qualifiedName})");
-
+        // Read DESCRIBE directly to retain its column sequence without relying
+        // on dictionary enumeration or ordering of an outer SQL projection.
+        var nameIndex = reader.GetOrdinal("column_name");
+        var typeIndex = reader.GetOrdinal("column_type");
+        var nullableIndex = reader.GetOrdinal("null");
         var result = new Dictionary<string, DescribeRow>(StringComparer.OrdinalIgnoreCase);
-        foreach (var row in rows)
+        var ordinal = 0;
+        while (reader.Read())
         {
-            if (string.IsNullOrWhiteSpace(row.ColumnName))
-            {
-                continue;
-            }
-
-            result[row.ColumnName] = row;
+            var name = reader.GetString(nameIndex);
+            var column = new DescribeRow(
+                reader.GetString(typeIndex),
+                reader.IsDBNull(nullableIndex) ? null : reader.GetString(nullableIndex),
+                ordinal++);
+            result.Add(name, column);
         }
 
         return result;
@@ -204,12 +216,7 @@ public sealed class SchemaApplier
         return string.Equals(canonicalType, actualType, StringComparison.Ordinal);
     }
 
-    private sealed class DescribeRow
-    {
-        public string ColumnName { get; init; } = string.Empty;
-        public string ColumnType { get; init; } = string.Empty;
-        public string? IsNullable { get; init; }
-    }
+    private sealed record DescribeRow(string ColumnType, string? IsNullable, int Ordinal);
 }
 
 /// <summary>
