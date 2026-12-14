@@ -1,4 +1,5 @@
 using Dapper;
+using DeltaZulu.Platform.Data.DuckDb.Sql;
 using DeltaZulu.Platform.Domain.Analytics.Schema;
 
 namespace DeltaZulu.Platform.Data.DuckDb;
@@ -99,19 +100,22 @@ public sealed class SchemaApplier
         var actual = DescribeObject(expected.QualifiedName);
         var mismatches = new List<SchemaMismatch>();
 
+        var canonicalTypes = new Dictionary<string, string>(StringComparer.Ordinal);
+
         foreach (var col in expected.Columns)
         {
+            var declaredType = DuckDbSqlText.ColumnTypeSql(col);
             if (!actual.TryGetValue(col.Name, out var actualType))
             {
-                mismatches.Add(new SchemaMismatch(col.Name, col.DuckDbType.ToSql(), "MISSING",
+                mismatches.Add(new SchemaMismatch(col.Name, declaredType, "MISSING",
                     $"Column '{col.Name}' not found in {expected.QualifiedName}"));
                 continue;
             }
 
-            if (!TypesCompatible(col.DuckDbType.ToSql(), actualType))
+            if (!TypesCompatible(declaredType, actualType, canonicalTypes))
             {
-                mismatches.Add(new SchemaMismatch(col.Name, col.DuckDbType.ToSql(), actualType,
-                    $"Column '{col.Name}' type mismatch: expected {col.DuckDbType.ToSql()}, got {actualType}"));
+                mismatches.Add(new SchemaMismatch(col.Name, declaredType, actualType,
+                    $"Column '{col.Name}' type mismatch: expected {declaredType}, got {actualType}"));
             }
         }
 
@@ -155,29 +159,29 @@ public sealed class SchemaApplier
         return result;
     }
 
-    private static string NormalizeType(string type)
-    {
-        var upper = type.ToUpperInvariant().Trim();
-        return upper switch {
-            "TEXT" or "STRING" => "VARCHAR",
-            "INT8" or "LONG" => "BIGINT",
-            "INT4" or "INT" or "SIGNED" => "INTEGER",
-            "FLOAT8" or "NUMERIC" => "DOUBLE",
-            "BOOL" or "LOGICAL" => "BOOLEAN",
-            "DATETIME" => "TIMESTAMP",
-            _ => upper
-        };
-    }
-
     /// <summary>
-    /// Check if two DuckDB type names are compatible.
-    /// Handles aliases: VARCHAR/TEXT, BIGINT/INT8, etc.
+    /// Compare the engine's canonical type names rather than maintaining an
+    /// independent alias table. Resolve only declarations whose spelling differs
+    /// from DESCRIBE; the cache is local to this validation call.
     /// </summary>
-    private static bool TypesCompatible(string expected, string actual)
+    private bool TypesCompatible(string declaredType, string actualType, Dictionary<string, string> canonicalTypes)
     {
-        var e = NormalizeType(expected);
-        var a = NormalizeType(actual);
-        return e == a;
+        if (string.Equals(declaredType, actualType, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (!canonicalTypes.TryGetValue(declaredType, out var canonicalType))
+        {
+            // The declaration is trusted schema metadata, just as in SchemaEmitter.
+            // DuckDB resolves aliases and default decimal precision/scale.
+            canonicalType = _connectionFactory.GetConnection()
+                .ExecuteScalar<string>($"SELECT typeof(CAST(NULL AS {declaredType}))")
+                ?? throw new InvalidOperationException($"DuckDB returned no canonical type for '{declaredType}'.");
+            canonicalTypes.Add(declaredType, canonicalType);
+        }
+
+        return string.Equals(canonicalType, actualType, StringComparison.Ordinal);
     }
 
     private sealed class DescribeRow

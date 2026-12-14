@@ -6,15 +6,15 @@ using DuckDB.NET.Data;
 namespace DeltaZulu.Platform.Tests.Analytics.Schema;
 
 /// <summary>
-/// Characterizes the existing embedded provider before changing schema management.
-/// Assertions documenting defects must be inverted or replaced when the associated
-/// correction is implemented. No extension download or production database is needed.
+/// Characterization and regression coverage for schema management.
+/// Corrected behavior is asserted directly; remaining defect observations are
+/// retained until their correction. No extension download or production database is needed.
 /// </summary>
 [TestClass]
 public sealed class DuckDbSchemaManagementCharacterizationTests
 {
     [TestMethod]
-    public void PhysicalDecimalOverride_IsEmittedButIgnoredByValidator()
+    public void PhysicalDecimalOverride_IsEmittedAndAcceptedByValidator()
     {
         using var factory = CreateFactory();
         var applier = new SchemaApplier(factory);
@@ -27,12 +27,91 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
         Assert.AreEqual("DECIMAL(18,2)", ReadScalar(factory,
             "SELECT data_type FROM duckdb_columns() WHERE schema_name = 'schema_probe' AND table_name = 'decimal_probe' AND column_name = 'amount'"));
 
-        // F01: matching physical declaration is incorrectly reported as a mismatch.
+        // F01 regression: validate the effective physical declaration.
+        Assert.IsEmpty(applier.Validate(table));
+    }
+
+    [TestMethod]
+    [DataRow("DECIMAL(18,3)")]
+    [DataRow("DECIMAL(19,2)")]
+    [DataRow("DOUBLE")]
+    public void Validator_RejectsDecimalOverrideDrift(string actualType)
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var table = new InternalTableDef("schema_probe", "decimal_drift",
+            [new("amount", DuckDbType.Decimal, KustoType.Decimal,
+                DuckDbTypeOverride: "DECIMAL(18,2)")]);
+
+        applier.ExecuteDevelopmentSql($"CREATE TABLE schema_probe.decimal_drift (amount {actualType})");
+
         var mismatches = applier.Validate(table);
         Assert.HasCount(1, mismatches);
         Assert.AreEqual("amount", mismatches[0].ColumnName);
-        Assert.AreEqual("DECIMAL", mismatches[0].ExpectedType);
-        Assert.AreEqual("DECIMAL(18,2)", mismatches[0].ActualType);
+        Assert.AreEqual("DECIMAL(18,2)", mismatches[0].ExpectedType);
+        Assert.AreEqual(actualType, mismatches[0].ActualType);
+    }
+
+    [TestMethod]
+    [DataRow("NUMERIC", "DECIMAL(18,3)")]
+    [DataRow("NUMERIC(18, 2)", "DECIMAL(18,2)")]
+    [DataRow("decimal(18, 2)", "DECIMAL(18,2)")]
+    public void Validator_AcceptsEquivalentDecimalDeclarations(string? declaredOverride, string actualType)
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var table = new InternalTableDef("schema_probe", "decimal_alias",
+            [new("amount", DuckDbType.Decimal, KustoType.Decimal,
+                DuckDbTypeOverride: declaredOverride)]);
+
+        applier.ExecuteDevelopmentSql($"CREATE TABLE schema_probe.decimal_alias (amount {actualType})");
+        Assert.IsEmpty(applier.Validate(table));
+    }
+
+    [TestMethod]
+    public void Validator_AcceptsDefaultDecimalDeclaration()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var table = new InternalTableDef("schema_probe", "decimal_default",
+            [new("amount", DuckDbType.Decimal, KustoType.Decimal)]);
+
+        applier.ApplyStatements([new SchemaEmitter().EmitCreateTable(table)]);
+        Assert.IsEmpty(applier.Validate(table));
+    }
+
+    [TestMethod]
+    public void Validator_DoesNotTreatNumericAsDouble()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var table = new InternalTableDef("schema_probe", "numeric_drift",
+            [new("amount", DuckDbType.Decimal, KustoType.Decimal,
+                DuckDbTypeOverride: "NUMERIC")]);
+
+        applier.ExecuteDevelopmentSql("CREATE TABLE schema_probe.numeric_drift (amount DOUBLE)");
+        var mismatches = applier.Validate(table);
+        Assert.HasCount(1, mismatches);
+        Assert.AreEqual("NUMERIC", mismatches[0].ExpectedType);
+        Assert.AreEqual("DOUBLE", mismatches[0].ActualType);
+    }
+
+    [TestMethod]
+    public void Validator_ReportsEffectiveTypeForMissingColumn()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var table = new InternalTableDef("schema_probe", "missing_decimal",
+            [new("id", DuckDbType.Integer, KustoType.Int),
+             new("amount", DuckDbType.Decimal, KustoType.Decimal,
+                 DuckDbTypeOverride: "DECIMAL(18,2)")]);
+
+        applier.ExecuteDevelopmentSql("CREATE TABLE schema_probe.missing_decimal (id INTEGER)");
+        var mismatches = applier.Validate(table);
+        Assert.HasCount(1, mismatches);
+        Assert.AreEqual("amount", mismatches[0].ColumnName);
+        Assert.AreEqual("DECIMAL(18,2)", mismatches[0].ExpectedType);
+        Assert.AreEqual("MISSING", mismatches[0].ActualType);
     }
 
     [TestMethod]

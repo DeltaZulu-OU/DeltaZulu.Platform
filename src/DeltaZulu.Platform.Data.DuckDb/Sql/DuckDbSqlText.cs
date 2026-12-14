@@ -1,7 +1,12 @@
+using DeltaZulu.Platform.Domain.Analytics.Schema;
+
 namespace DeltaZulu.Platform.Data.DuckDb.Sql;
 
 internal static class DuckDbSqlText
 {
+    internal static string ColumnTypeSql(ColumnDef column) =>
+        column.DuckDbTypeOverride ?? column.DuckDbType.ToSql();
+
     /// <summary>
     /// Escape an identifier for DuckDB SQL.
     /// Only quotes when the name contains special characters, starts with a digit,
