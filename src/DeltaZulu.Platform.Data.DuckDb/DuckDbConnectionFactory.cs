@@ -4,23 +4,9 @@ using DuckDB.NET.Data;
 namespace DeltaZulu.Platform.Data.DuckDb;
 
 /// <summary>
-/// <para>
-/// Manages DuckDB connection lifecycle. For MVP, provides a single
-/// in-memory or file-backed connection for the Blazor Server backend.
-/// </para>
-/// <para>
-/// THREAD SAFETY: The lock in GetConnection() guards only the lazy-open race
-/// condition. DuckDB itself, when embedded in-process, does not support fully
-/// concurrent multi-threaded access on a single connection. This factory is
-/// designed for single-user Blazor Server use. Concurrent query execution from
-/// multiple Blazor circuits must serialize above this shared connection.
-/// </para>
-/// <para>
-/// Direct DuckDB.NET ownership is intentionally limited to connection lifecycle.
-/// SQL execution that does not require dynamic readers should go through Dapper.
-/// Dynamic KQL execution remains DuckDB.NET-based because it needs streaming,
-/// column metadata, custom extension types, and provider-specific value handling.
-/// </para>
+/// Owns one lazily opened DuckDB session. Synchronous execution leases
+/// serialize connection operations, including reader and transaction lifetimes.
+/// Dedicated file-backed factories may operate concurrently on separate sessions.
 /// </summary>
 public sealed class DuckDbConnectionFactory : IDisposable
 {
@@ -61,10 +47,10 @@ public sealed class DuckDbConnectionFactory : IDisposable
     }
 
     /// <summary>
-    /// Returns the shared connection, opening it lazily if necessary.
-    /// Thread-safe for the open race; not designed for concurrent query execution.
+    /// Internal raw connection access for initialization and isolated test fixtures.
+    /// Production commands must hold an execution lease for their full lifetime.
     /// </summary>
-    public DuckDBConnection GetConnection()
+    internal DuckDBConnection GetConnection()
     {
         lock (_lock)
         {
@@ -87,6 +73,37 @@ public sealed class DuckDbConnectionFactory : IDisposable
             }
 
             return _connection;
+        }
+    }
+
+    /// <summary>
+    /// Holds the session lock until readers/transactions have been disposed.
+    /// Leases are thread-affine; never await or transfer them between threads.
+    /// </summary>
+    internal ConnectionLease AcquireConnection()
+    {
+        _lock.Enter();
+        try
+        {
+            return new ConnectionLease(_lock, GetConnection());
+        }
+        catch
+        {
+            _lock.Exit();
+            throw;
+        }
+    }
+
+    internal sealed class ConnectionLease(Lock gate, DuckDBConnection connection) : IDisposable
+    {
+        private bool _disposed;
+        public DuckDBConnection Connection { get; } = connection;
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            gate.Exit();
+            _disposed = true;
         }
     }
 

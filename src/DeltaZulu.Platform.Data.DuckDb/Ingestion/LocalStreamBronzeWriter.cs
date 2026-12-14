@@ -29,7 +29,8 @@ public sealed class LocalStreamBronzeWriter : IDisposable
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            var connection = _factory.GetConnection();
+            using var lease = _factory.AcquireConnection();
+            var connection = lease.Connection;
             using var transaction = connection.BeginTransaction();
             connection.Execute("CREATE SCHEMA IF NOT EXISTS internal", transaction: transaction);
             connection.Execute("""

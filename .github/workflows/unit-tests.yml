@@ -14,7 +14,7 @@ on:
       - 'tests/**'
       - 'tools/**'
   push:
-    branches: [ main, master, test/duckdb-schema-management, test/duckdb-schema-identifiers, test/duckdb-schema-order, test/duckdb-schema-contract ]
+    branches: [ main, master, test/duckdb-schema-management, test/duckdb-schema-identifiers, test/duckdb-schema-order, test/duckdb-schema-contract, test/duckdb-management-operations ]
     paths:
       - '.github/*.yml'
       - '.github/workflows/*.yml'

@@ -70,7 +70,8 @@ public sealed class SeedFixtureBatchRecorder
             .OrderBy(static batch => batch.BatchId, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();
+        var conn = lease.Connection;
         using var tx = conn.BeginTransaction();
 
         foreach (var batch in batchList)
@@ -86,7 +87,7 @@ public sealed class SeedFixtureBatchRecorder
 
     public IReadOnlyList<SeedFixtureBatchRecord> ReadRecordedSeedBatches()
     {
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();        var conn = lease.Connection;
         return conn.Query<SeedFixtureBatchRecord>(SelectSql).AsList();
     }
 
@@ -94,7 +95,8 @@ public sealed class SeedFixtureBatchRecorder
     {
         ArgumentNullException.ThrowIfNull(batch);
 
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();
+        var conn = lease.Connection;
         return conn.ExecuteScalar<long>(
             CountMatchingSql,
             ToParameters(batch, batch.CatalogVersion ?? DefaultCatalogVersion)) == 1;

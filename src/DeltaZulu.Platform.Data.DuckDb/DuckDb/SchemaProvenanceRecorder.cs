@@ -64,7 +64,8 @@ public sealed class SchemaProvenanceRecorder
 
         var fingerprints = BuildFingerprints(rawTables, internalTables, parserViews, canonicalViews);
 
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();
+        var conn = lease.Connection;
         using var tx = conn.BeginTransaction();
 
         foreach (var fingerprint in fingerprints)
@@ -86,7 +87,7 @@ public sealed class SchemaProvenanceRecorder
 
     public IReadOnlyList<SchemaProvenanceRow> ReadRecordedProvenance()
     {
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();        var conn = lease.Connection;
         return conn.Query<SchemaProvenanceRow>(SelectSql).AsList();
     }
 

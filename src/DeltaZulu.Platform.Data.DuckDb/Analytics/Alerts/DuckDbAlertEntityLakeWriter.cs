@@ -18,7 +18,8 @@ public sealed class DuckDbAlertEntityLakeWriter(DuckDbConnectionFactory connecti
     public Task EnsureInitializedAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        connectionFactory.GetConnection().Execute(CreateSchemaSql);
+        using var lease = connectionFactory.AcquireConnection();
+        lease.Connection.Execute(CreateSchemaSql);
         return Task.CompletedTask;
     }
 
@@ -27,7 +28,8 @@ public sealed class DuckDbAlertEntityLakeWriter(DuckDbConnectionFactory connecti
         ArgumentNullException.ThrowIfNull(entities);
         if (entities.Count == 0) return;
         await EnsureInitializedAsync(cancellationToken);
-        var connection = connectionFactory.GetConnection();
+        using var lease = connectionFactory.AcquireConnection();
+        var connection = lease.Connection;
         foreach (var entity in entities)
         {
             ArgumentNullException.ThrowIfNull(entity);

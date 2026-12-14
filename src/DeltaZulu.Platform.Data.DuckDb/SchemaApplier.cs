@@ -32,7 +32,8 @@ public sealed class SchemaApplier
     {
         ArgumentNullException.ThrowIfNull(statements);
 
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();
+        var conn = lease.Connection;
         foreach (var sql in statements.Where(static sql => !string.IsNullOrWhiteSpace(sql)))
         {
             conn.Execute(sql);
@@ -47,7 +48,8 @@ public sealed class SchemaApplier
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
 
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();
+        var conn = lease.Connection;
         conn.Execute(sql);
     }
 
@@ -67,7 +69,8 @@ public sealed class SchemaApplier
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
 
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();
+        var conn = lease.Connection;
         conn.Execute(sql, param);
     }
 
@@ -79,7 +82,8 @@ public sealed class SchemaApplier
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
 
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();
+        var conn = lease.Connection;
         return conn.ExecuteScalar<long>(sql);
     }
 
@@ -98,6 +102,7 @@ public sealed class SchemaApplier
     {
         ArgumentNullException.ThrowIfNull(expected);
 
+        using var lease = _connectionFactory.AcquireConnection();
         var actual = DescribeObject(DuckDbSqlText.QuoteObjectName(expected));
         var mismatches = new List<SchemaMismatch>();
 
@@ -167,7 +172,8 @@ public sealed class SchemaApplier
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(qualifiedName);
 
-        using var command = _connectionFactory.GetConnection().CreateCommand();
+        using var lease = _connectionFactory.AcquireConnection();
+        using var command = lease.Connection.CreateCommand();
         command.CommandText = $"DESCRIBE {qualifiedName}";
         using var reader = command.ExecuteReader();
 
@@ -207,8 +213,8 @@ public sealed class SchemaApplier
         {
             // The declaration is trusted schema metadata, just as in SchemaEmitter.
             // DuckDB resolves aliases and default decimal precision/scale.
-            canonicalType = _connectionFactory.GetConnection()
-                .ExecuteScalar<string>($"SELECT typeof(CAST(NULL AS {declaredType}))")
+            using var lease = _connectionFactory.AcquireConnection();
+            canonicalType = lease.Connection.ExecuteScalar<string>($"SELECT typeof(CAST(NULL AS {declaredType}))")
                 ?? throw new InvalidOperationException($"DuckDB returned no canonical type for '{declaredType}'.");
             canonicalTypes.Add(declaredType, canonicalType);
         }

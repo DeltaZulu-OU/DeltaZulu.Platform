@@ -494,7 +494,7 @@ public sealed partial class QueryRuntime
     {
         try
         {
-            var conn = _connectionFactory.GetConnection();
+            using var lease = _connectionFactory.AcquireConnection();            var conn = lease.Connection;
             debugTrace?.Add("Execute start");
             var resultSql = PrepareResultSql(conn, sql, out var logicalTypes);
             using var cmd = conn.CreateCommand();
@@ -557,7 +557,7 @@ public sealed partial class QueryRuntime
 
         try
         {
-            var conn = _connectionFactory.GetConnection();
+            using var lease = _connectionFactory.AcquireConnection();            var conn = lease.Connection;
             using var cmd = conn.CreateCommand();
             foreach (var viewName in viewNames)
             {

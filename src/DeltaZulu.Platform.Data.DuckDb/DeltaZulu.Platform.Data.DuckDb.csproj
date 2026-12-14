@@ -4,6 +4,9 @@
     <AssemblyName>DeltaZulu.Platform.Data.DuckDb</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="DeltaZulu.Platform.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Dapper" />
     <PackageReference Include="DuckDB.NET.Bindings.Full" />
     <PackageReference Include="DuckDB.NET.Data.Full" />

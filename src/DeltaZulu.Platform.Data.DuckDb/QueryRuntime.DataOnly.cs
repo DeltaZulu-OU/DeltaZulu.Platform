@@ -99,7 +99,7 @@ public sealed partial class QueryRuntime
 
         try
         {
-            var conn = _connectionFactory.GetConnection();
+            using var lease = _connectionFactory.AcquireConnection();            var conn = lease.Connection;
             debugTrace?.Add("Execute start");
             var resultSql = PrepareResultSql(conn, sql, out var logicalTypes);
             using var cmd = conn.CreateCommand();
@@ -218,7 +218,7 @@ public sealed partial class QueryRuntime
 
         try
         {
-            var conn = _connectionFactory.GetConnection();
+            using var lease = _connectionFactory.AcquireConnection();            var conn = lease.Connection;
             var resultSql = PrepareResultSql(conn, sql, out var logicalTypes);
             using var cmd = conn.CreateCommand();
             cmd.CommandText = resultSql;
@@ -291,7 +291,7 @@ public sealed partial class QueryRuntime
         try
         {
             var explainSql = $"EXPLAIN (FORMAT MERMAID)\n{EnsureTerminatedSql(sql)}";
-            var conn = _connectionFactory.GetConnection();
+            using var lease = _connectionFactory.AcquireConnection();            var conn = lease.Connection;
             using var cmd = conn.CreateCommand();
             cmd.CommandText = explainSql;
             cmd.CommandTimeout = _timeoutSeconds;

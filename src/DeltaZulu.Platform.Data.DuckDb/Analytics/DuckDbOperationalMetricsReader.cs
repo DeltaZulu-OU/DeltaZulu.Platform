@@ -15,7 +15,7 @@ public sealed class DuckDbOperationalMetricsReader : IOperationalMetricsReader
 
     public OverviewMetricsSummary ReadOverviewSummary(string tenantId = "default")
     {
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();        var conn = lease.Connection;
         var row = conn.QuerySingleOrDefault<OverviewRow>(
             "SELECT * FROM internal.OverviewSummary WHERE TenantId = $TenantId",
             new { TenantId = tenantId });
@@ -47,7 +47,7 @@ public sealed class DuckDbOperationalMetricsReader : IOperationalMetricsReader
 
     public AgentHealthSummary ReadAgentHealthSummary(string tenantId = "default")
     {
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();        var conn = lease.Connection;
         var row = conn.QuerySingleOrDefault<AgentSummaryRow>(
             "SELECT * FROM internal.AgentHealthSummary WHERE TenantId = $TenantId",
             new { TenantId = tenantId });
@@ -71,7 +71,7 @@ public sealed class DuckDbOperationalMetricsReader : IOperationalMetricsReader
 
     public SourceHealthSummary ReadSourceHealthSummary(string tenantId = "default")
     {
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();        var conn = lease.Connection;
         var row = conn.QuerySingleOrDefault<SourceSummaryRow>(
             "SELECT * FROM internal.SourceHealthSummary WHERE TenantId = $TenantId",
             new { TenantId = tenantId });
@@ -100,7 +100,7 @@ public sealed class DuckDbOperationalMetricsReader : IOperationalMetricsReader
 
     public IReadOnlyList<SourceUtilizationRow> ReadTopWastefulSources(string tenantId = "default", int limit = 10)
     {
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();        var conn = lease.Connection;
         var rows = conn.Query<SourceUtilizationSqlRow>(
             """
             SELECT * FROM internal.SourceUtilization
@@ -137,7 +137,7 @@ public sealed class DuckDbOperationalMetricsReader : IOperationalMetricsReader
 
     public IReadOnlyList<ProfileUtilizationRow> ReadProfileUtilization(string tenantId = "default")
     {
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();        var conn = lease.Connection;
         var rows = conn.Query<ProfileUtilizationSqlRow>(
             "SELECT * FROM internal.SourceUtilizationByProfile WHERE TenantId = $TenantId ORDER BY TotalDiscarded DESC",
             new { TenantId = tenantId });
@@ -162,7 +162,7 @@ public sealed class DuckDbOperationalMetricsReader : IOperationalMetricsReader
 
     public IReadOnlyList<AgentUtilizationRow> ReadAgentUtilization(string tenantId = "default")
     {
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();        var conn = lease.Connection;
         var rows = conn.Query<AgentUtilizationSqlRow>(
             "SELECT * FROM internal.AgentUtilization WHERE TenantId = $TenantId ORDER BY BufferDropRatio DESC, Hostname",
             new { TenantId = tenantId });
@@ -184,7 +184,7 @@ public sealed class DuckDbOperationalMetricsReader : IOperationalMetricsReader
 
     public IReadOnlyList<SourceLatestRow> ReadLatestSources(string tenantId = "default", string? healthStatusFilter = null)
     {
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();        var conn = lease.Connection;
         var sql = string.IsNullOrWhiteSpace(healthStatusFilter)
             ? "SELECT * FROM internal.SourceLatest WHERE TenantId = $TenantId ORDER BY SourceType, Channel, AgentId"
             : "SELECT * FROM internal.SourceLatest WHERE TenantId = $TenantId AND HealthStatus = $Status ORDER BY SourceType, Channel, AgentId";
@@ -195,7 +195,7 @@ public sealed class DuckDbOperationalMetricsReader : IOperationalMetricsReader
 
     public IReadOnlyList<AgentLatestRow> ReadLatestAgents(string tenantId = "default", string? healthStatusFilter = null)
     {
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();        var conn = lease.Connection;
         var sql = string.IsNullOrWhiteSpace(healthStatusFilter)
             ? "SELECT * FROM internal.AgentLatest WHERE TenantId = $TenantId ORDER BY Hostname, AgentId"
             : "SELECT * FROM internal.AgentLatest WHERE TenantId = $TenantId AND HealthStatus = $Status ORDER BY Hostname, AgentId";
@@ -231,7 +231,7 @@ public sealed class DuckDbOperationalMetricsReader : IOperationalMetricsReader
 
     public IReadOnlyList<CollectionCoverageRow> ReadObservedCollectionCoverage(string tenantId = "default", string? healthStatusFilter = null)
     {
-        var conn = _connectionFactory.GetConnection();
+        using var lease = _connectionFactory.AcquireConnection();        var conn = lease.Connection;
         var sql = string.IsNullOrWhiteSpace(healthStatusFilter)
             ? "SELECT * FROM internal.ObservedCollectionCoverage WHERE TenantId = $TenantId ORDER BY Hostname, AgentId"
             : "SELECT * FROM internal.ObservedCollectionCoverage WHERE TenantId = $TenantId AND AgentHealthStatus = $Status ORDER BY Hostname, AgentId";
