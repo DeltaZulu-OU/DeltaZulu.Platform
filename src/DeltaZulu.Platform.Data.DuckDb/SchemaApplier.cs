@@ -1,4 +1,5 @@
 using Dapper;
+using DeltaZulu.Platform.Data.DuckDb.Ingestion;
 using DeltaZulu.Platform.Data.DuckDb.Sql;
 using DeltaZulu.Platform.Domain.Analytics.Schema;
 
@@ -138,6 +139,29 @@ public sealed class SchemaApplier
     /// Prefer ExecuteDevelopmentSql in new code.
     /// </summary>
     public void ExecuteRaw(string sql) => ExecuteDevelopmentSql(sql);
+
+    /// <summary>Insert complete typed rows in one transaction, including all chunks.</summary>
+    internal void AppendRows(SchemaObjectDef table, IReadOnlyList<IReadOnlyDictionary<string, object?>> rows,
+        int maxRowsPerInsert, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxRowsPerInsert);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (rows.Count == 0) return;
+
+        using var lease = _connectionFactory.AcquireConnection();
+        var connection = lease.Connection;
+        using var transaction = connection.BeginTransaction();
+        for (var offset = 0; offset < rows.Count; offset += maxRowsPerInsert)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            DuckDbInsertRows.Execute(connection, transaction, table, rows, offset,
+                Math.Min(maxRowsPerInsert, rows.Count - offset));
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        transaction.Commit();
+    }
 
     /// <summary>
     /// Execute a parameterized INSERT/UPDATE/DELETE statement. Production writers

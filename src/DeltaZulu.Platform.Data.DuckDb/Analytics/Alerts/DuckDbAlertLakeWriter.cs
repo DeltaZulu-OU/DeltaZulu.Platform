@@ -1,36 +1,26 @@
-using Dapper;
+using System.Globalization;
 using DeltaZulu.Platform.Domain.Analytics.Alerts;
+using DeltaZulu.Platform.Domain.Analytics.Schema;
 
 namespace DeltaZulu.Platform.Data.DuckDb.Analytics.Alerts;
 
-/// <summary>DuckDB-backed append-only writer for alert evidence.</summary>
+/// <summary>Append-only writer using the existing typed Operations table contract.</summary>
 public sealed class DuckDbAlertLakeWriter(DuckDbConnectionFactory connectionFactory) : IAlertLakeWriter
 {
-    private const string CreateSchemaSql = """
-        CREATE SCHEMA IF NOT EXISTS lake;
-        CREATE TABLE IF NOT EXISTS lake.alert_events (
-            id VARCHAR NOT NULL, detection_id VARCHAR NOT NULL, detection_version INTEGER NOT NULL,
-            detection_run_id VARCHAR NOT NULL, alert_time_utc TIMESTAMP NOT NULL, source_view VARCHAR NOT NULL,
-            source_event_id VARCHAR, severity VARCHAR NOT NULL, confidence VARCHAR NOT NULL,
-            risk_score INTEGER NOT NULL, evidence_json JSON NOT NULL, evidence_hash VARCHAR NOT NULL,
-            materialization_key VARCHAR NOT NULL, materialization_mode VARCHAR NOT NULL,
-            rule_hash VARCHAR NOT NULL, is_suppressed BOOLEAN NOT NULL, suppression_key VARCHAR,
-            created_at_utc TIMESTAMP NOT NULL
-        );
-        """;
+    private readonly SchemaApplier _applier = new(connectionFactory);
+    private static InternalTableDef Table => OperationsSchemaContracts.AlertEventsTable;
 
     public Task EnsureInitializedAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        using var lease = connectionFactory.AcquireConnection();
-        lease.Connection.Execute(CreateSchemaSql);
+        _applier.EnsureTable(Table);
         return Task.CompletedTask;
     }
 
-    public async Task AppendAsync(AlertRecord alert, CancellationToken cancellationToken = default)
+    public Task AppendAsync(AlertRecord alert, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(alert);
-        await AppendBatchAsync([alert], cancellationToken);
+        return AppendBatchAsync([alert], cancellationToken);
     }
 
     public async Task AppendBatchAsync(IReadOnlyList<AlertRecord> alerts, CancellationToken cancellationToken = default)
@@ -38,37 +28,37 @@ public sealed class DuckDbAlertLakeWriter(DuckDbConnectionFactory connectionFact
         ArgumentNullException.ThrowIfNull(alerts);
         if (alerts.Count == 0) return;
         await EnsureInitializedAsync(cancellationToken);
-        using var lease = connectionFactory.AcquireConnection();
-        var connection = lease.Connection;
-        foreach (var alert in alerts)
-        {
-            ArgumentNullException.ThrowIfNull(alert);
-            cancellationToken.ThrowIfCancellationRequested();
-            connection.Execute(BuildInsertSql(alert));
-        }
+        _applier.AppendRows(Table, alerts.Select(RowValues).ToArray(), 1000, cancellationToken);
     }
 
-    private static string BuildInsertSql(AlertRecord alert) => $"""
-        INSERT INTO lake.alert_events (
-            id, detection_id, detection_version, detection_run_id, alert_time_utc, source_view,
-            source_event_id, severity, confidence, risk_score, evidence_json, evidence_hash,
-            materialization_key, materialization_mode, rule_hash, is_suppressed, suppression_key,
-            created_at_utc)
-        VALUES (
-            {StringLiteral(alert.Id)}, {StringLiteral(alert.DetectionId)}, {alert.DetectionVersion},
-            {StringLiteral(alert.DetectionRunId)}, {TimestampLiteral(alert.AlertTimeUtc)}, {StringLiteral(alert.SourceView)},
-            {NullableStringLiteral(alert.SourceEventId)}, {StringLiteral(alert.Severity)}, {StringLiteral(alert.Confidence)},
-            {alert.RiskScore}, CAST({StringLiteral(alert.EvidenceJson)} AS JSON), {StringLiteral(alert.EvidenceHash)},
-            {StringLiteral(alert.MaterializationKey)}, {StringLiteral(alert.MaterializationMode)}, {StringLiteral(alert.RuleHash)},
-            {alert.IsSuppressed.ToString().ToLowerInvariant()}, {NullableStringLiteral(alert.SuppressionKey)},
-            {TimestampLiteral(alert.CreatedAtUtc)});
-        """;
+    private static IReadOnlyDictionary<string, object?> RowValues(AlertRecord row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["id"] = row.Id,
+            ["detection_id"] = row.DetectionId,
+            ["detection_version"] = row.DetectionVersion,
+            ["detection_run_id"] = row.DetectionRunId,
+            ["alert_time_utc"] = TimestampText(row.AlertTimeUtc),
+            ["source_view"] = row.SourceView,
+            ["source_event_id"] = row.SourceEventId,
+            ["severity"] = row.Severity,
+            ["confidence"] = row.Confidence,
+            ["risk_score"] = row.RiskScore,
+            ["evidence_json"] = row.EvidenceJson,
+            ["evidence_hash"] = row.EvidenceHash,
+            ["materialization_key"] = row.MaterializationKey,
+            ["materialization_mode"] = row.MaterializationMode,
+            ["rule_hash"] = row.RuleHash,
+            ["is_suppressed"] = row.IsSuppressed,
+            ["suppression_key"] = row.SuppressionKey,
+            ["created_at_utc"] = TimestampText(row.CreatedAtUtc)
+        };
+    }
 
-    private static string StringLiteral(string value) => $"'{value.Replace("'", "''", StringComparison.Ordinal)}'";
-
-    private static string NullableStringLiteral(string? value) => value is null ? "NULL" : StringLiteral(value);
-
-    // TODO(DB02): ISO round-trip formatting does not guarantee exact native TIMESTAMP
-    // storage at 100 ns. Qualify alert persistence after the temporal contract is approved.
-    private static string TimestampLiteral(DateTime value) => StringLiteral(value.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+    // Preserve the previous UTC literal representation as a bound value.
+    // TODO(DB02): qualify the exact physical timestamp range and precision.
+    private static string TimestampText(DateTime value) =>
+        value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 }
