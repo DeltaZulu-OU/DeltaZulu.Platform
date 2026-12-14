@@ -476,6 +476,57 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
     }
 
     [TestMethod]
+    public void TypedInsert_UsesFieldNamesAndRollsBackIncompleteRows()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var table = new InternalTableDef("schema_probe", "typed_insert",
+            [new("tenant_id", DuckDbType.Varchar, KustoType.String, Nullable: false),
+             new("agent_id", DuckDbType.Varchar, KustoType.String, Nullable: false)]);
+        applier.EnsureTable(table);
+
+        IReadOnlyDictionary<string, object?> row = new Dictionary<string, object?>
+        {
+            ["agent_id"] = "agent",
+            ["tenant_id"] = "tenant"
+        };
+        applier.AppendRows(table, [row], 1);
+        Assert.AreEqual("tenant:agent", ReadScalar(factory,
+            "SELECT tenant_id || ':' || agent_id FROM schema_probe.typed_insert"));
+
+        IReadOnlyDictionary<string, object?> incomplete = new Dictionary<string, object?>
+        {
+            ["tenant_id"] = "tenant",
+            ["other"] = "wrong"
+        };
+        Assert.ThrowsExactly<ArgumentException>(() => applier.AppendRows(table, [row, incomplete], 1));
+        Assert.AreEqual(1L, applier.CountRows(table.ObjectName));
+    }
+
+    [TestMethod]
+    public void SharedSession_ConcurrentBatchesRemainSeparate()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var table = RequiredTable("concurrent_probe");
+        applier.EnsureTable(table);
+
+        Parallel.For(0, 32, i =>
+        {
+            IReadOnlyDictionary<string, object?> row = new Dictionary<string, object?>
+            {
+                ["required_value"] = i
+            };
+            applier.AppendRows(table, [row], 1);
+            _ = applier.CountRows(table.ObjectName);
+        });
+
+        Assert.AreEqual(32L, applier.CountRows(table.ObjectName));
+        Assert.AreEqual(32L, applier.QueryDevelopmentScalar(
+            "SELECT count(DISTINCT required_value) FROM schema_probe.concurrent_probe"));
+    }
+
+    [TestMethod]
     public void Validator_AcceptsMatchingIntegerTable()
     {
         using var factory = CreateFactory();

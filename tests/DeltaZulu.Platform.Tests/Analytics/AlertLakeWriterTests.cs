@@ -10,6 +10,29 @@ namespace DeltaZulu.Platform.Tests.Analytics;
 public sealed class AlertLakeWriterTests
 {
     [TestMethod]
+    public async Task AlertBatch_PreservesBoundValuesAndRollsBackInvalidJson()
+    {
+        using var factory = new DuckDbConnectionFactory("DataSource=:memory:", startupSql: []);
+        var writer = new DuckDbAlertLakeWriter(factory);
+        var time = new DateTime(2026, 12, 14, 12, 0, 0, DateTimeKind.Utc);
+        var alert = new AlertRecord("alert-001", "det-001", 2, "run-001", time,
+            "ProcessEvent", null, "High", "High", 90, "{\"text\":\"O'Reilly\"}",
+            "sha256:evidence", "materialization", "PerResultRow", "sha256:rule", false, null, time);
+
+        await Assert.ThrowsExactlyAsync<DuckDB.NET.Data.DuckDBException>(() =>
+            writer.AppendBatchAsync([alert, alert with { Id = "alert-002", EvidenceJson = "invalid-json" }]));
+        var applier = new SchemaApplier(factory);
+        Assert.AreEqual(0L, applier.CountRows(new("lake", "alert_events")));
+
+        await writer.AppendAsync(alert);
+        var conn = factory.GetConnection();
+        Assert.AreEqual("O'Reilly", conn.QuerySingle<string>(
+            "SELECT json_extract_string(evidence_json, '$.text') FROM lake.alert_events"));
+        Assert.AreEqual(1L, applier.QueryDevelopmentScalar(
+            "SELECT count(*) FROM lake.alert_events WHERE source_event_id IS NULL AND suppression_key IS NULL"));
+    }
+
+    [TestMethod]
     public async Task Writers_AppendImmutableAlertEvidenceAndEntities()
     {
         var path = Path.Combine(Path.GetTempPath(), $"deltazulu-alert-lake-{Guid.NewGuid():N}.duckdb");
