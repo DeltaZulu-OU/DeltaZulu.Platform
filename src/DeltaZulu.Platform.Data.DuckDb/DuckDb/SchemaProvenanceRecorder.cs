@@ -1,4 +1,5 @@
 using Dapper;
+using System.Data;
 using DeltaZulu.Platform.Data.DuckDb.Sql;
 using DeltaZulu.Platform.Domain.Analytics.Schema;
 
@@ -54,7 +55,8 @@ public sealed class SchemaProvenanceRecorder
         IEnumerable<InternalTableDef> internalTables,
         IEnumerable<ParserViewDef> parserViews,
         IEnumerable<CanonicalViewDef> canonicalViews,
-        string catalogVersion = DefaultCatalogVersion)
+        string catalogVersion = DefaultCatalogVersion,
+        IEnumerable<InternalViewDef>? internalViews = null)
     {
         ArgumentNullException.ThrowIfNull(rawTables);
         ArgumentNullException.ThrowIfNull(internalTables);
@@ -62,12 +64,20 @@ public sealed class SchemaProvenanceRecorder
         ArgumentNullException.ThrowIfNull(canonicalViews);
         ArgumentException.ThrowIfNullOrWhiteSpace(catalogVersion);
 
-        var fingerprints = BuildFingerprints(rawTables, internalTables, parserViews, canonicalViews);
+        var fingerprints = BuildFingerprints(rawTables, internalTables, parserViews, canonicalViews, internalViews);
 
         using var lease = _connectionFactory.AcquireConnection();
         var conn = lease.Connection;
         using var tx = conn.BeginTransaction();
 
+        WriteFingerprints(conn, tx, fingerprints, catalogVersion);
+        tx.Commit();
+        return fingerprints;
+    }
+
+    internal static void WriteFingerprints(IDbConnection conn, IDbTransaction tx,
+        IEnumerable<SchemaObjectFingerprint> fingerprints, string catalogVersion)
+    {
         foreach (var fingerprint in fingerprints)
         {
             var parameters = new {
@@ -81,21 +91,21 @@ public sealed class SchemaProvenanceRecorder
             conn.Execute(InsertSql, parameters, tx);
         }
 
-        tx.Commit();
-        return fingerprints;
     }
 
     public IReadOnlyList<SchemaProvenanceRow> ReadRecordedProvenance()
     {
-        using var lease = _connectionFactory.AcquireConnection();        var conn = lease.Connection;
+        using var lease = _connectionFactory.AcquireConnection();
+        var conn = lease.Connection;
         return conn.Query<SchemaProvenanceRow>(SelectSql).AsList();
     }
 
-    private IReadOnlyList<SchemaObjectFingerprint> BuildFingerprints(
+    internal IReadOnlyList<SchemaObjectFingerprint> BuildFingerprints(
         IEnumerable<RawTableDef> rawTables,
         IEnumerable<InternalTableDef> internalTables,
         IEnumerable<ParserViewDef> parserViews,
-        IEnumerable<CanonicalViewDef> canonicalViews)
+        IEnumerable<CanonicalViewDef> canonicalViews,
+        IEnumerable<InternalViewDef>? internalViews = null)
     {
         var fingerprints = new List<SchemaObjectFingerprint>();
 
@@ -117,6 +127,11 @@ public sealed class SchemaProvenanceRecorder
         foreach (var view in canonicalViews)
         {
             fingerprints.Add(SchemaFingerprint.FromCanonicalView(view, _schemaEmitter.EmitCanonicalView(view)));
+        }
+
+        foreach (var view in internalViews ?? [])
+        {
+            fingerprints.Add(SchemaFingerprint.FromInternalView(view, _schemaEmitter.EmitInternalView(view)));
         }
 
         return fingerprints

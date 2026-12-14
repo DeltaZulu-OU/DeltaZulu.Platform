@@ -25,14 +25,15 @@ public sealed class SchemaProvenanceDriftDetector
         IEnumerable<RawTableDef> rawTables,
         IEnumerable<InternalTableDef> internalTables,
         IEnumerable<ParserViewDef> parserViews,
-        IEnumerable<CanonicalViewDef> canonicalViews)
+        IEnumerable<CanonicalViewDef> canonicalViews,
+        IEnumerable<InternalViewDef>? internalViews = null)
     {
         ArgumentNullException.ThrowIfNull(rawTables);
         ArgumentNullException.ThrowIfNull(internalTables);
         ArgumentNullException.ThrowIfNull(parserViews);
         ArgumentNullException.ThrowIfNull(canonicalViews);
 
-        var expected = BuildExpectedFingerprints(rawTables, internalTables, parserViews, canonicalViews)
+        var expected = BuildExpectedFingerprints(rawTables, internalTables, parserViews, canonicalViews, internalViews)
             .ToDictionary(static fingerprint => fingerprint.ObjectName, StringComparer.OrdinalIgnoreCase);
 
         var recorded = _recorder.ReadRecordedProvenance()
@@ -102,7 +103,8 @@ public sealed class SchemaProvenanceDriftDetector
         IEnumerable<RawTableDef> rawTables,
         IEnumerable<InternalTableDef> internalTables,
         IEnumerable<ParserViewDef> parserViews,
-        IEnumerable<CanonicalViewDef> canonicalViews)
+        IEnumerable<CanonicalViewDef> canonicalViews,
+        IEnumerable<InternalViewDef>? internalViews)
     {
         var fingerprints = new List<SchemaObjectFingerprint>();
 
@@ -124,6 +126,11 @@ public sealed class SchemaProvenanceDriftDetector
         foreach (var view in canonicalViews)
         {
             fingerprints.Add(SchemaFingerprint.FromCanonicalView(view, _schemaEmitter.EmitCanonicalView(view)));
+        }
+
+        foreach (var view in internalViews ?? [])
+        {
+            fingerprints.Add(SchemaFingerprint.FromInternalView(view, _schemaEmitter.EmitInternalView(view)));
         }
 
         return fingerprints;

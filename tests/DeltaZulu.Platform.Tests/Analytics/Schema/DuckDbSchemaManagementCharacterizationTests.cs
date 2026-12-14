@@ -1,5 +1,7 @@
 using DeltaZulu.Platform.Data.DuckDb;
 using DeltaZulu.Platform.Data.DuckDb.Sql;
+using DeltaZulu.Platform.Data.DuckDb.DuckDb;
+using DeltaZulu.Platform.Domain.Analytics.Schema.Definitions.Internal;
 using DeltaZulu.Platform.Domain.Analytics.Schema;
 using DuckDB.NET.Data;
 
@@ -535,6 +537,49 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
             [new("value", DuckDbType.Integer, KustoType.Int)]);
         applier.ApplyStatements([new SchemaEmitter().EmitCreateTable(table)]);
         Assert.IsEmpty(applier.Validate(table));
+    }
+
+    [TestMethod]
+    public void CompositePrimaryKey_IsEmittedValidatedAndFingerprinted()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var receipt = InternalSchemaCatalog.BronzeStreamReceipts;
+        applier.EnsureTable(receipt);
+        Assert.IsEmpty(applier.Validate(receipt));
+        var changed = receipt with { PrimaryKeyColumns = ["event_id", "topic"] };
+        Assert.HasCount(1, applier.Validate(changed));
+        Assert.AreNotEqual(SchemaFingerprint.FromInternalTable(receipt).SchemaHash,
+            SchemaFingerprint.FromInternalTable(changed).SchemaHash);
+        Assert.ThrowsExactly<ArgumentException>(() => new SchemaEmitter().EmitCreateTable(
+            receipt with { PrimaryKeyColumns = ["missing"] }));
+        applier.ExecuteDevelopmentSql("CREATE TABLE internal.receipt_without_key (topic VARCHAR NOT NULL, partition_id INTEGER NOT NULL, stream_offset BIGINT NOT NULL, event_id VARCHAR NOT NULL)");
+        Assert.HasCount(1, applier.Validate(receipt with { Name = "receipt_without_key" }));
+    }
+
+    [TestMethod]
+    public void ApplyCatalog_RecordsInternalViewProvenanceInTheSameTransaction()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var table = RequiredTable("provenance_probe");
+        var view = new InternalViewDef("schema_probe", "provenance_view",
+            "SELECT required_value FROM schema_probe.provenance_probe", table.Columns);
+        var tables = new[] { InternalSchemaCatalog.SchemaProvenance, table };
+        applier.ApplyCatalog([], tables, [], [], [view]);
+
+        var recorder = new SchemaProvenanceRecorder(factory);
+        Assert.HasCount(3, recorder.ReadRecordedProvenance());
+        var detector = new SchemaProvenanceDriftDetector(recorder);
+        var matching = detector.DetectDrift([], tables, [], [], [view]);
+        Assert.IsTrue(matching.All(d => d.Status == SchemaProvenanceDriftStatus.Unchanged));
+        var changed = view with { SqlBody = "SELECT required_value + 1 AS required_value FROM schema_probe.provenance_probe" };
+        Assert.AreEqual(SchemaProvenanceDriftStatus.ChangedObject,
+            detector.DetectDrift([], tables, [], [], [changed]).Single(d => d.ObjectName == view.QualifiedName).Status);
+        Assert.ThrowsExactly<InvalidOperationException>(() => applier.ApplyCatalog([],
+            [InternalSchemaCatalog.SchemaProvenance, table with { Columns = [new("wrong", DuckDbType.Varchar, KustoType.String)] }],
+            [], [], [changed]));
+        Assert.IsTrue(detector.DetectDrift([], tables, [], [], [view]).All(d => d.Status == SchemaProvenanceDriftStatus.Unchanged));
     }
 
     private static InternalTableDef RequiredTable(string name) =>

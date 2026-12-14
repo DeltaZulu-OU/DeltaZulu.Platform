@@ -54,6 +54,17 @@ public static class InternalSchemaCatalog
         ],
         Description: "Internal ledger of applied governed seed fixture batches.");
 
+    public static readonly InternalTableDef BronzeStreamReceipts = new(
+        InternalSchema, "bronze_stream_receipts",
+        [
+            new("topic", DuckDbType.Varchar, KustoType.String, Nullable: false),
+            new("partition_id", DuckDbType.Integer, KustoType.Int, Nullable: false),
+            new("stream_offset", DuckDbType.BigInt, KustoType.Long, Nullable: false),
+            new("event_id", DuckDbType.Varchar, KustoType.String, Nullable: false)
+        ],
+        Description: "Durable replay receipts for committed Bronze occurrences.",
+        PrimaryKeyColumns: ["topic", "partition_id", "stream_offset", "event_id"]);
+
     public static readonly InternalTableDef SourceObservations = new(
         InternalSchema,
         "SourceObservations",
@@ -596,7 +607,8 @@ public static class InternalSchemaCatalog
         SchemaProvenance,
         SeedBatches,
         SourceObservations,
-        AgentObservations
+        AgentObservations,
+        BronzeStreamReceipts
     ];
 
     public static IReadOnlyList<InternalViewDef> InternalViews =>

@@ -25,7 +25,7 @@ public static class SchemaFingerprint
     public static SchemaObjectFingerprint FromInternalTable(InternalTableDef table)
     {
         ArgumentNullException.ThrowIfNull(table);
-        return Compute(table, InternalTableKind, null);
+        return Compute(table, InternalTableKind, new { primaryKey = table.PrimaryKeyColumns ?? [] });
     }
 
     public static SchemaObjectFingerprint FromParserView(ParserViewDef view, string emittedSql)

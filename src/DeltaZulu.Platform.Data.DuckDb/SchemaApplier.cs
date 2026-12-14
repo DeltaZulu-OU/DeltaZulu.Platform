@@ -1,4 +1,7 @@
 using Dapper;
+using System.Text.Json;
+using DeltaZulu.Platform.Data.DuckDb.DuckDb;
+using DeltaZulu.Platform.Domain.Analytics.Schema.Definitions.Internal;
 using DeltaZulu.Platform.Data.DuckDb.Ingestion;
 using DeltaZulu.Platform.Data.DuckDb.Sql;
 using DeltaZulu.Platform.Domain.Analytics.Schema;
@@ -42,7 +45,13 @@ public sealed class SchemaApplier
         ArgumentNullException.ThrowIfNull(internalTables);
         var raw = rawTables.ToArray();
         var tables = internalTables.ToArray();
-        var ddl = new SchemaEmitter().EmitAll(raw, tables, parserViews, canonicalViews, internalViews);
+        ArgumentNullException.ThrowIfNull(parserViews);
+        ArgumentNullException.ThrowIfNull(canonicalViews);
+        var parsers = parserViews.ToArray();
+        var canonical = canonicalViews.ToArray();
+        var internals = internalViews?.ToArray() ?? [];
+        var emitter = new SchemaEmitter();
+        var ddl = emitter.EmitAll(raw, tables, parsers, canonical, internals);
 
         using var lease = _connectionFactory.AcquireConnection();
         var connection = lease.Connection;
@@ -52,6 +61,15 @@ public sealed class SchemaApplier
 
         foreach (var table in raw.Cast<SchemaObjectDef>().Concat(tables))
             ThrowIfInvalid(table);
+
+        if (tables.Any(t => t.QualifiedName.Equals(InternalSchemaCatalog.SchemaProvenance.QualifiedName,
+            StringComparison.OrdinalIgnoreCase)))
+        {
+            var recorder = new SchemaProvenanceRecorder(_connectionFactory, emitter);
+            var fingerprints = recorder.BuildFingerprints(raw, tables, parsers, canonical, internals);
+            SchemaProvenanceRecorder.WriteFingerprints(connection, transaction, fingerprints,
+                SchemaProvenanceRecorder.DefaultCatalogVersion);
+        }
         transaction.Commit();
         return ddl.Count;
     }
@@ -264,6 +282,22 @@ public sealed class SchemaApplier
                 mismatches.Add(new SchemaMismatch(name, "NOT_EXPECTED", column.ColumnType,
                     $"Unexpected column '{name}' in {expected.QualifiedName}"));
             }
+        }
+
+        if (expected is InternalTableDef { PrimaryKeyColumns: { Count: > 0 } key })
+        {
+            var json = lease.Connection.QuerySingleOrDefault<string>("""
+                SELECT CAST(to_json(constraint_column_names) AS VARCHAR)
+                FROM duckdb_constraints()
+                WHERE database_name = current_database()
+                  AND lower(schema_name) = lower($Schema)
+                  AND lower(table_name) = lower($Name)
+                  AND constraint_type = 'PRIMARY KEY'
+                """, new { expected.Schema, expected.Name });
+            var actualKey = json is null ? [] : JsonSerializer.Deserialize<string[]>(json) ?? [];
+            if (!key.SequenceEqual(actualKey, StringComparer.OrdinalIgnoreCase))
+                mismatches.Add(new SchemaMismatch("PRIMARY KEY", string.Join(", ", key),
+                    string.Join(", ", actualKey), $"Primary-key mismatch in {expected.QualifiedName}"));
         }
 
         return mismatches;

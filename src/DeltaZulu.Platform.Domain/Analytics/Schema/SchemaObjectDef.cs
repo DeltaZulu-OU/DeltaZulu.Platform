@@ -64,7 +64,8 @@ public sealed record InternalTableDef(
     string Schema,
     string Name,
     IReadOnlyList<ColumnDef> Columns,
-    string? Description = null)
+    string? Description = null,
+    IReadOnlyList<string>? PrimaryKeyColumns = null)
     : SchemaObjectDef(Schema, Name, Columns, Description);
 
 /// <summary>

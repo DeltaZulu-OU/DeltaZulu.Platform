@@ -1,6 +1,7 @@
 using Dapper;
 using DeltaZulu.LocalStream;
 using DeltaZulu.Platform.Ingestion.PubSub;
+using DeltaZulu.Platform.Domain.Analytics.Schema.Definitions.Internal;
 
 namespace DeltaZulu.Platform.Data.DuckDb.Ingestion;
 
@@ -12,6 +13,7 @@ public sealed class LocalStreamBronzeWriter : IDisposable
     private readonly DuckDbConnectionFactory _factory;
     private readonly IReadOnlyDictionary<string, string> _routes;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private bool _receiptsReady;
 
     public LocalStreamBronzeWriter(DuckDbConnectionFactory factory, IReadOnlyDictionary<string, string> routes)
     {
@@ -29,22 +31,28 @@ public sealed class LocalStreamBronzeWriter : IDisposable
         await _gate.WaitAsync(cancellationToken);
         try
         {
+            if (!_receiptsReady)
+            {
+                new SchemaApplier(_factory).EnsureTable(InternalSchemaCatalog.BronzeStreamReceipts);
+                _receiptsReady = true;
+            }
+
             using var lease = _factory.AcquireConnection();
             var connection = lease.Connection;
             using var transaction = connection.BeginTransaction();
-            connection.Execute("CREATE SCHEMA IF NOT EXISTS internal", transaction: transaction);
-            connection.Execute("""
-                CREATE TABLE IF NOT EXISTS internal.bronze_stream_receipts (
-                    topic VARCHAR NOT NULL, partition_id INTEGER NOT NULL,
-                    stream_offset BIGINT NOT NULL, event_id VARCHAR NOT NULL,
-                    PRIMARY KEY (topic, partition_id, stream_offset, event_id))
-                """, transaction: transaction);
             var key = new { topic = entry.Topic, partition_id = entry.Partition, stream_offset = entry.Offset, event_id = entry.EventId };
             if (connection.ExecuteScalar<long>("SELECT count(*) FROM internal.bronze_stream_receipts WHERE topic=$topic AND partition_id=$partition_id AND stream_offset=$stream_offset AND event_id=$event_id", key, transaction) == 0)
             {
                 DuckDbInsertRows.Execute(connection, transaction, table,
                     [DuckDbBronzeRows.Values(item)], 0, 1);
-                connection.Execute("INSERT INTO internal.bronze_stream_receipts VALUES ($topic, $partition_id, $stream_offset, $event_id)", key, transaction);
+                DuckDbInsertRows.Execute(connection, transaction, InternalSchemaCatalog.BronzeStreamReceipts,
+                    [new Dictionary<string, object?>
+                    {
+                        ["topic"] = entry.Topic,
+                        ["partition_id"] = entry.Partition,
+                        ["stream_offset"] = entry.Offset,
+                        ["event_id"] = entry.EventId
+                    }], 0, 1);
             }
             cancellationToken.ThrowIfCancellationRequested();
             transaction.Commit();

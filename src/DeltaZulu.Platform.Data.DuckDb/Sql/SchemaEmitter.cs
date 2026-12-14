@@ -102,6 +102,18 @@ public sealed class SchemaEmitter
                 $"Schema object {table.QualifiedName} has null column metadata.");
         }
 
+        var primaryKey = (table as InternalTableDef)?.PrimaryKeyColumns;
+        if (primaryKey is { Count: > 0 })
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var key in primaryKey)
+            {
+                if (!seen.Add(key) || !table.Columns.Any(c => !c.Nullable &&
+                    c.Name.Equals(key, StringComparison.OrdinalIgnoreCase)))
+                    throw new ArgumentException($"Invalid primary-key column '{key}' in {table.QualifiedName}.", nameof(table));
+            }
+        }
+
         var sb = new StringBuilder();
         sb.Append("CREATE TABLE IF NOT EXISTS ");
         sb.Append(DuckDbSqlText.QuoteObjectName(table));
@@ -121,12 +133,19 @@ public sealed class SchemaEmitter
                 sb.Append(" NOT NULL");
             }
 
-            if (i < table.Columns.Count - 1)
+            if (i < table.Columns.Count - 1 || primaryKey is { Count: > 0 })
             {
                 sb.Append(',');
             }
 
             sb.Append('\n');
+        }
+
+        if (primaryKey is { Count: > 0 })
+        {
+            sb.Append("    PRIMARY KEY (");
+            sb.Append(string.Join(", ", primaryKey.Select(DuckDbConnectionFactory.QuoteIdentifier)));
+            sb.Append(")\n");
         }
 
         sb.Append(')');
