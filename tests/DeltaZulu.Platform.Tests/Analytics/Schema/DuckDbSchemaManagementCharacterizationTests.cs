@@ -115,7 +115,7 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
     }
 
     [TestMethod]
-    public void RequiredTableColumn_IsEmittedAsNullable()
+    public void RequiredTableColumn_EnforcesNotNull()
     {
         using var factory = CreateFactory();
         var applier = new SchemaApplier(factory);
@@ -124,28 +124,71 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
         applier.ApplyStatements([new SchemaEmitter().EmitCreateTable(table)]);
 
         // F02: observe physical metadata and actual constraint behaviour.
-        Assert.AreEqual(true, ReadScalar(factory,
+        Assert.AreEqual(false, ReadScalar(factory,
             "SELECT is_nullable FROM duckdb_columns() WHERE schema_name = 'schema_probe' AND table_name = 'nullability_probe' AND column_name = 'required_value'"));
-        applier.ExecuteDevelopmentSql("INSERT INTO schema_probe.nullability_probe VALUES (NULL)");
+        Assert.ThrowsExactly<DuckDBException>(() =>
+            applier.ExecuteDevelopmentSql("INSERT INTO schema_probe.nullability_probe VALUES (NULL)"));
+        Assert.AreEqual(0L, applier.QueryDevelopmentScalar(
+            "SELECT count(*) FROM schema_probe.nullability_probe"));
+        applier.ExecuteDevelopmentSql("INSERT INTO schema_probe.nullability_probe VALUES (42)");
         Assert.AreEqual(1L, applier.QueryDevelopmentScalar(
-            "SELECT count(*) FROM schema_probe.nullability_probe WHERE required_value IS NULL"));
+            "SELECT count(*) FROM schema_probe.nullability_probe"));
+        Assert.IsEmpty(applier.Validate(table));
     }
 
     [TestMethod]
-    public void Validator_DoesNotDetectRequiredColumnNullabilityDrift()
+    public void NullableTableColumn_PreservesNull()
     {
         using var factory = CreateFactory();
         var applier = new SchemaApplier(factory);
-        var table = RequiredTable("drift_probe");
+        var table = new RawTableDef("schema_probe", "nullable_probe",
+            [new("optional_value", DuckDbType.Integer, KustoType.Int)], "Test fixture");
 
-        // Deliberately create a nullable table independently of the emitter.
-        applier.ExecuteDevelopmentSql("CREATE TABLE schema_probe.drift_probe (required_value INTEGER)");
-
-        Assert.AreEqual(true, ReadScalar(factory,
-            "SELECT is_nullable FROM duckdb_columns() WHERE schema_name = 'schema_probe' AND table_name = 'drift_probe' AND column_name = 'required_value'"));
-
-        // F03: this is invalid under the declared table contract, yet passes validation.
+        applier.ApplyStatements([new SchemaEmitter().EmitCreateTable(table)]);
+        applier.ExecuteDevelopmentSql("INSERT INTO schema_probe.nullable_probe VALUES (NULL)");
+        Assert.AreEqual(1L, applier.QueryDevelopmentScalar(
+            "SELECT count(*) FROM schema_probe.nullable_probe WHERE optional_value IS NULL"));
         Assert.IsEmpty(applier.Validate(table));
+    }
+
+    [TestMethod]
+    [DataRow(false, true, "NOT NULL", "NULL")]
+    [DataRow(true, false, "NULL", "NOT NULL")]
+    public void Validator_DetectsTableNullabilityDrift(bool declaredNullable, bool storedNullable,
+        string expectedConstraint, string storedConstraint)
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var table = new InternalTableDef("schema_probe", "drift_probe",
+            [new("required_value", DuckDbType.Integer, KustoType.Int, Nullable: declaredNullable)]);
+
+        var constraint = storedNullable ? "" : " NOT NULL";
+        applier.ExecuteDevelopmentSql($"CREATE TABLE schema_probe.drift_probe (required_value INTEGER{constraint})");
+
+        // F03: detect both weakening and unintended strengthening of the contract.
+        var mismatches = applier.Validate(table);
+        Assert.HasCount(1, mismatches);
+        Assert.AreEqual("required_value", mismatches[0].ColumnName);
+        Assert.AreEqual(expectedConstraint, mismatches[0].ExpectedType);
+        Assert.AreEqual(storedConstraint, mismatches[0].ActualType);
+        StringAssert.Contains(mismatches[0].Message, "nullability mismatch");
+    }
+
+    [TestMethod]
+    public void Validator_DoesNotTreatViewMetadataAsTableConstraints()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var table = RequiredTable("view_source");
+        var view = new InternalViewDef("schema_probe", "view_probe",
+            "SELECT required_value FROM schema_probe.view_source",
+            table.Columns);
+
+        var emitter = new SchemaEmitter();
+        applier.ApplyStatements([emitter.EmitCreateTable(table), emitter.EmitInternalView(view)]);
+        // DuckDB may describe a view output as nullable even if its underlying
+        // table enforces NOT NULL. View semantic contracts are qualified separately.
+        Assert.IsEmpty(applier.Validate(view));
     }
 
     [TestMethod]

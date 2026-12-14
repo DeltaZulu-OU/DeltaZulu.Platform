@@ -91,6 +91,7 @@ public sealed class SchemaApplier
 
     /// <summary>
     /// Validate that a view or table matches the expected column contract.
+    /// Check physical nullability for tables, not inferred view nullability.
     /// Returns a list of mismatches (empty = valid).
     /// </summary>
     public IReadOnlyList<SchemaMismatch> Validate(SchemaObjectDef expected)
@@ -101,29 +102,48 @@ public sealed class SchemaApplier
         var mismatches = new List<SchemaMismatch>();
 
         var canonicalTypes = new Dictionary<string, string>(StringComparer.Ordinal);
+        var validateNullability = expected is RawTableDef or InternalTableDef;
 
         foreach (var col in expected.Columns)
         {
             var declaredType = DuckDbSqlText.ColumnTypeSql(col);
-            if (!actual.TryGetValue(col.Name, out var actualType))
+            if (!actual.TryGetValue(col.Name, out var actualColumn))
             {
                 mismatches.Add(new SchemaMismatch(col.Name, declaredType, "MISSING",
                     $"Column '{col.Name}' not found in {expected.QualifiedName}"));
                 continue;
             }
 
+            var actualType = actualColumn.ColumnType;
             if (!TypesCompatible(declaredType, actualType, canonicalTypes))
             {
                 mismatches.Add(new SchemaMismatch(col.Name, declaredType, actualType,
                     $"Column '{col.Name}' type mismatch: expected {declaredType}, got {actualType}"));
             }
+
+            if (validateNullability)
+            {
+                var expectedNullability = col.Nullable ? "YES" : "NO";
+                if (!string.Equals(actualColumn.IsNullable, expectedNullability, StringComparison.Ordinal))
+                {
+                    var expectedConstraint = col.Nullable ? "NULL" : "NOT NULL";
+                    var actualConstraint = actualColumn.IsNullable switch
+                    {
+                        "YES" => "NULL",
+                        "NO" => "NOT NULL",
+                        _ => "UNKNOWN"
+                    };
+                    mismatches.Add(new SchemaMismatch(col.Name, expectedConstraint, actualConstraint,
+                        $"Column '{col.Name}' nullability mismatch: expected {expectedConstraint}, got {actualConstraint}"));
+                }
+            }
         }
 
-        foreach (var (name, type) in actual)
+        foreach (var (name, column) in actual)
         {
             if (!expected.Columns.Any(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
             {
-                mismatches.Add(new SchemaMismatch(name, "NOT_EXPECTED", type,
+                mismatches.Add(new SchemaMismatch(name, "NOT_EXPECTED", column.ColumnType,
                     $"Unexpected column '{name}' in {expected.QualifiedName}"));
             }
         }
@@ -132,9 +152,9 @@ public sealed class SchemaApplier
     }
 
     /// <summary>
-    /// Run DESCRIBE on a table or view and return column name → type mapping.
+    /// Run DESCRIBE on a table or view and return column metadata by name.
     /// </summary>
-    private Dictionary<string, string> DescribeObject(string qualifiedName)
+    private Dictionary<string, DescribeRow> DescribeObject(string qualifiedName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(qualifiedName);
 
@@ -143,9 +163,9 @@ public sealed class SchemaApplier
         // DuckDB DESCRIBE returns snake_case columns such as column_name and column_type.
         // Alias them explicitly so Dapper materializes DescribeRow correctly.
         var rows = conn.Query<DescribeRow>(
-            $"SELECT column_name AS ColumnName, column_type AS ColumnType FROM (DESCRIBE {qualifiedName})");
+            $"SELECT column_name AS ColumnName, column_type AS ColumnType, \"null\" AS IsNullable FROM (DESCRIBE {qualifiedName})");
 
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var result = new Dictionary<string, DescribeRow>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in rows)
         {
             if (string.IsNullOrWhiteSpace(row.ColumnName))
@@ -153,7 +173,7 @@ public sealed class SchemaApplier
                 continue;
             }
 
-            result[row.ColumnName] = row.ColumnType;
+            result[row.ColumnName] = row;
         }
 
         return result;
@@ -188,6 +208,7 @@ public sealed class SchemaApplier
     {
         public string ColumnName { get; init; } = string.Empty;
         public string ColumnType { get; init; } = string.Empty;
+        public string? IsNullable { get; init; }
     }
 }
 

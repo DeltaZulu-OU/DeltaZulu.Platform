@@ -116,6 +116,10 @@ public sealed class SchemaEmitter
             sb.Append(DuckDbSqlText.EscapeIdent(col.Name));
             sb.Append(' ');
             sb.Append(DuckDbSqlText.ColumnTypeSql(col));
+            if (!col.Nullable)
+            {
+                sb.Append(" NOT NULL");
+            }
 
             if (i < table.Columns.Count - 1)
             {
