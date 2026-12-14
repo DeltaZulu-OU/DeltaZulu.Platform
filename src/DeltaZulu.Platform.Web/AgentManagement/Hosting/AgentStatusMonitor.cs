@@ -30,12 +30,12 @@ public sealed class AgentStatusMonitor(
                     TimeSpan.FromMinutes(options.Value.OfflineAfterMinutes),
                     stoppingToken);
 
-                if (transitions > 0)
+                if (transitions > 0 && logger.IsEnabled(LogLevel.Information))
                     logger.LogInformation("Agent status sweep transitioned {Count} agent(s).", transitions);
 
                 var commands = scope.ServiceProvider.GetRequiredService<AgentCommandService>();
                 var expired = await commands.ExpireOverdueAsync(TenantId.Default, stoppingToken);
-                if (expired > 0)
+                if (expired > 0 && logger.IsEnabled(LogLevel.Information))
                     logger.LogInformation("Expired {Count} overdue agent command(s).", expired);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

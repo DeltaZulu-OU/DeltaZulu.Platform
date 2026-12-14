@@ -178,6 +178,11 @@ public sealed partial class DashboardWidgetRunner
         DashboardWidgetExecution? execution = null,
         RenderedQueryResult? rendered = null)
     {
+        if (!_logger.IsEnabled(LogLevel.Debug))
+        {
+            return;
+        }
+
         var xColumn = rendered?.Directive.Binding.XColumn;
 
         LogWidgetExecution(

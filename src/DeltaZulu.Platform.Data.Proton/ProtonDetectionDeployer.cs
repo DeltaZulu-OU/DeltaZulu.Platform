@@ -1,3 +1,5 @@
+#pragma warning disable CA1873 // Already-computed scalar/string log arguments; legacy deployment path is scheduled for retirement.
+
 using DeltaZulu.Platform.Domain.Analytics.Detection;
 using Microsoft.Extensions.Logging;
 

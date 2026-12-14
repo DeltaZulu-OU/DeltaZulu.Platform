@@ -23,8 +23,11 @@ public sealed class ProtonSchemaApplier : ISchemaApplier
         ArgumentNullException.ThrowIfNull(statements);
         foreach (var ddl in statements.Where(static s => !string.IsNullOrWhiteSpace(s)))
         {
-            _logger.LogDebug("Applying Proton DDL: {Preview}",
-                ddl.Length > 80 ? ddl[..80] + "…" : ddl);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug("Applying Proton DDL: {Preview}",
+                    ddl.Length > 80 ? ddl[..80] + "…" : ddl);
+            }
             await _executor.ExecuteAsync(ddl, ct);
         }
     }

@@ -1,3 +1,5 @@
+#pragma warning disable CA1873 // Already-computed scalar and identifier log arguments; no expensive formatting at these sites.
+
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;

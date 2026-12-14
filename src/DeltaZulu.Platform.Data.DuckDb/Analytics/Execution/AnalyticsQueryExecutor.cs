@@ -99,7 +99,7 @@ public sealed partial class AnalyticsQueryExecutor : IAnalyticsQueryExecutor, ID
                 trace,
                 streamResult.Diagnostics);
 
-            if (result.DebugTrace.Count > 0)
+            if (result.DebugTrace.Count > 0 && _logger.IsEnabled(LogLevel.Debug))
             {
                 LogQueryDebugTrace(
                     request.Purpose,

@@ -1,3 +1,5 @@
+#pragma warning disable CA1873 // Already-computed scalar and identifier arguments in enrollment/revocation logging.
+
 using DeltaZulu.Platform.Application.AgentManagement.Security;
 using DeltaZulu.Platform.Domain.AgentManagement.Agents;
 using DeltaZulu.Platform.Domain.AgentManagement.Contracts;
