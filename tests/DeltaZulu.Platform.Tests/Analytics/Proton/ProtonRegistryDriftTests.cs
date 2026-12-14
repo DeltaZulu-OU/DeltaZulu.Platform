@@ -6,7 +6,7 @@ namespace DeltaZulu.Platform.Tests.Analytics.Proton;
 /// <summary>
 /// ADR 0014 makes <see cref="LogicalFieldType" /> the authority for backend type mappings and
 /// requires drift checks proving the physical schemas map back to the same logical types.
-/// <see cref="KustoTypeExtensions.ToProtonSql" /> is a hand-written mapping keyed on
+/// <c>KustoTypeExtensions.ToProtonSql</c> is a hand-written mapping keyed on
 /// <see cref="KustoType" />, so it can silently drift from the registry's declared Proton
 /// mapping. These tests pin the agreement, and pin the three places where the KustoType-keyed
 /// mapping is knowingly narrower than the registry.

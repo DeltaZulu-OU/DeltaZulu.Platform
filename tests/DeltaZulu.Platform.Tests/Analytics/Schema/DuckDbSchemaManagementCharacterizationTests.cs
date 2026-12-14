@@ -35,7 +35,7 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
     [DataRow("DECIMAL(18,3)")]
     [DataRow("DECIMAL(19,2)")]
     [DataRow("DOUBLE")]
-    public void Validator_RejectsDecimalOverrideDrift(string actualType)
+    public void Validator_RejectsDecimalOverrideDrift(string storedType)
     {
         using var factory = CreateFactory();
         var applier = new SchemaApplier(factory);
@@ -43,13 +43,13 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
             [new("amount", DuckDbType.Decimal, KustoType.Decimal,
                 DuckDbTypeOverride: "DECIMAL(18,2)")]);
 
-        applier.ExecuteDevelopmentSql($"CREATE TABLE schema_probe.decimal_drift (amount {actualType})");
+        applier.ExecuteDevelopmentSql($"CREATE TABLE schema_probe.decimal_drift (amount {storedType})");
 
         var mismatches = applier.Validate(table);
         Assert.HasCount(1, mismatches);
         Assert.AreEqual("amount", mismatches[0].ColumnName);
         Assert.AreEqual("DECIMAL(18,2)", mismatches[0].ExpectedType);
-        Assert.AreEqual(actualType, mismatches[0].ActualType);
+        Assert.AreEqual(storedType, mismatches[0].ActualType);
     }
 
     [TestMethod]

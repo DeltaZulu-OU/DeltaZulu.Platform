@@ -1,3 +1,5 @@
+#pragma warning disable CS8524 // Closed enums: reject unnamed values; retain CS8509 for missing named members.
+
 namespace DeltaZulu.Platform.Domain.Analytics.Schema;
 
 /// <summary>

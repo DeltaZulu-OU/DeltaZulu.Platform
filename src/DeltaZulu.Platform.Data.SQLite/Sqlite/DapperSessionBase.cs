@@ -53,5 +53,6 @@ public abstract class DapperSessionBase : IUnitOfWork, IDisposable
     {
         Transaction?.Dispose();
         Connection.Dispose();
+        GC.SuppressFinalize(this);
     }
 }

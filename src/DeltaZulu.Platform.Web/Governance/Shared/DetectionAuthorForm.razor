@@ -138,7 +138,7 @@
                         <MudChipSet T="string" Class="mt-2">
                             @foreach (var technique in MitreAttackItems)
                             {
-                                <MudChip T="string" Value="@technique" OnClose="@(() => RemoveMitreAttackTechnique(technique))" Closeable="true">@technique</MudChip>
+                                <MudChip T="string" Value="@technique" OnClose="@(() => RemoveMitreAttackTechnique(technique))">@technique</MudChip>
                             }
                         </MudChipSet>
                     </MudItem>

@@ -308,7 +308,7 @@ public sealed partial class QueryRuntime
                     }
 
                     var text = reader.GetValue(i)?.ToString();
-                    if (IsMermaidDefinition(text))
+                    if (text is not null && IsMermaidDefinition(text))
                     {
                         mermaidDefinitions.Add(text.Trim());
                     }

@@ -52,7 +52,11 @@ public abstract class DuckDbAppendOnlyWriterBase<TSnapshot> : IDisposable
         }
     }
 
-    public void Dispose() => _writeGate.Dispose();
+    public void Dispose()
+    {
+        _writeGate.Dispose();
+        GC.SuppressFinalize(this);
+    }
 
     protected abstract (string Sql, DynamicParameters Parameters) BuildInsert(TSnapshot snapshot);
 
