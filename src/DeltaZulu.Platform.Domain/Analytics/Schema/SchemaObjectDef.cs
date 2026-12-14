@@ -40,7 +40,8 @@ public abstract record SchemaObjectDef(
     /// <summary>
     /// Fully qualified name: schema.name
     /// </summary>
-    public string QualifiedName => $"{Schema}.{Name}";
+    public SchemaObjectName ObjectName => new(Schema, Name);
+    public string QualifiedName => ObjectName.QualifiedName;
 }
 
 /// <summary>
@@ -87,10 +88,21 @@ public sealed record ParserViewDef(
 public sealed record CanonicalViewDef(
     string Schema,
     string Name,
-    IReadOnlyList<string> ParserViews,
+    IReadOnlyList<SchemaObjectName> ParserSources,
     IReadOnlyList<ColumnDef> Columns,
     string? Description = null)
-    : SchemaObjectDef(Schema, Name, Columns, Description);
+    : SchemaObjectDef(Schema, Name, Columns, Description)
+{
+    public CanonicalViewDef(string Schema, string Name, IReadOnlyList<string> ParserViews,
+        IReadOnlyList<ColumnDef> Columns, string? Description = null)
+        : this(Schema, Name, ParserViews.Select(SchemaObjectName.FromSimpleName).ToArray(), Columns, Description)
+    {
+    }
+
+    // Existing editor and legacy consumers receive a derived display list,
+    // never a second independently mutable reference list.
+    public IReadOnlyList<string> ParserViews => ParserSources.Select(static source => source.QualifiedName).ToArray();
+}
 
 /// <summary>
 /// A raw-SQL internal view (e.g. internal.SourceLatest).

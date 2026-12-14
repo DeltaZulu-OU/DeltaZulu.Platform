@@ -388,6 +388,62 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
     }
 
     [TestMethod]
+    public void StructuredMappingSources_PreserveDottedComponents()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var column = new ColumnDef("value", DuckDbType.Integer, KustoType.Int);
+        var table = new InternalTableDef("probe.segment", "table.part", [column]);
+        var mapping = new DeltaZulu.Platform.Domain.Analytics.Mapping.MappingQueryDef(
+            table.ObjectName, null,
+            [new("value", new DeltaZulu.Platform.Domain.Analytics.Mapping.ColumnExpr("value"))]);
+        var parser = new ParserViewDef("probe.segment", "parser.part", "test", "test", mapping, [column]);
+        var canonical = new CanonicalViewDef("probe.segment", "canonical.part",
+            new SchemaObjectName[] { parser.ObjectName }, [column]);
+
+        applier.ApplyStatements(new SchemaEmitter().EmitAll([], [table], [parser], [canonical]));
+        applier.ExecuteDevelopmentSql("INSERT INTO \"probe.segment\".\"table.part\" VALUES (42)");
+
+        Assert.AreEqual(42L, applier.QueryDevelopmentScalar("SELECT value FROM \"probe.segment\".\"canonical.part\""));
+        Assert.IsEmpty(applier.Validate(canonical));
+    }
+
+    [TestMethod]
+    public void SchemaFingerprint_DistinguishesPhysicalTypeOrderAndNullability()
+    {
+        var amount = new ColumnDef("amount", DuckDbType.Decimal, KustoType.Decimal,
+            PhysicalType: DuckDbPhysicalType.Decimal(18, 2));
+        var id = new ColumnDef("id", DuckDbType.Integer, KustoType.Int);
+        var table = new InternalTableDef("schema_probe", "fingerprint", [id, amount]);
+        var baseline = SchemaFingerprint.FromInternalTable(table);
+        Assert.AreEqual(baseline, SchemaFingerprint.FromInternalTable(table));
+        Assert.AreNotEqual(baseline.SchemaHash, SchemaFingerprint.FromInternalTable(
+            table with { Columns = [id, amount with { PhysicalType = DuckDbPhysicalType.Decimal(18, 3) }] }).SchemaHash);
+        Assert.AreNotEqual(baseline.SchemaHash, SchemaFingerprint.FromInternalTable(
+            table with { Columns = [amount, id] }).SchemaHash);
+        Assert.AreNotEqual(baseline.SchemaHash, SchemaFingerprint.FromInternalTable(
+            table with { Columns = [id with { Nullable = false }, amount] }).SchemaHash);
+    }
+
+    [TestMethod]
+    public void SchemaFingerprint_DistinguishesComponentBoundariesAndLiteralWhitespace()
+    {
+        var first = new InternalTableDef("a.b", "c", [new("value", DuckDbType.Integer, KustoType.Int)]);
+        var second = first with { Schema = "a", Name = "b.c" };
+        var firstHash = SchemaFingerprint.FromInternalTable(first);
+        var secondHash = SchemaFingerprint.FromInternalTable(second);
+        Assert.AreNotEqual(firstHash.ObjectName, secondHash.ObjectName);
+        Assert.AreNotEqual(firstHash.SchemaHash, secondHash.SchemaHash);
+
+        var view = new InternalViewDef("schema_probe", "literal_probe", "SELECT 'a b' AS value",
+            [new("value", DuckDbType.Varchar, KustoType.String)]);
+        var emitter = new SchemaEmitter();
+        var changed = view with { SqlBody = "SELECT 'a  b' AS value" };
+        Assert.AreNotEqual(SchemaFingerprint.FromInternalView(view, emitter.EmitInternalView(view)).SchemaHash,
+            SchemaFingerprint.FromInternalView(changed, emitter.EmitInternalView(changed)).SchemaHash);
+    }
+
+    [TestMethod]
     public void Validator_AcceptsMatchingIntegerTable()
     {
         using var factory = CreateFactory();

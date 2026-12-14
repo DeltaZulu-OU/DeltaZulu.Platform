@@ -62,9 +62,9 @@ public sealed class SchemaPipelineTests
             var sql = _emitter.EmitCanonicalView(view);
 
             Assert.Contains($"CREATE OR REPLACE VIEW \"{view.Schema}\".\"{view.Name}\"", sql);
-            foreach (var parserView in view.ParserViews)
+            foreach (var parserView in view.ParserSources)
             {
-                Assert.Contains($"FROM {string.Join(".", parserView.Split('.').Select(part => $"\"{part}\""))}", sql);
+                Assert.Contains($"FROM \"{parserView.Schema}\".\"{parserView.Name}\"", sql);
             }
 
             Assert.DoesNotContain("ProcessEvents", sql);

@@ -31,18 +31,10 @@ internal static class DuckDbSqlText
     /// Render schema-object identity from its declared components, never by
     /// splitting the display name. Each component can itself contain a dot.
     /// </summary>
-    internal static string QuoteObjectName(SchemaObjectDef definition) =>
-        $"{DuckDbConnectionFactory.QuoteIdentifier(definition.Schema)}.{DuckDbConnectionFactory.QuoteIdentifier(definition.Name)}";
+    internal static string QuoteObjectName(SchemaObjectDef definition) => QuoteObjectName(definition.ObjectName);
 
-    /// <summary>
-    /// Render existing dot-separated mapping source references. These strings
-    /// still use the legacy convention of a dot as a component separator.
-    /// </summary>
-    internal static string EscapeQualifiedIdent(string qualifiedName)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(qualifiedName);
-        return string.Join(".", qualifiedName.Split('.').Select(DuckDbConnectionFactory.QuoteIdentifier));
-    }
+    internal static string QuoteObjectName(SchemaObjectName name) =>
+        $"{DuckDbConnectionFactory.QuoteIdentifier(name.Schema)}.{DuckDbConnectionFactory.QuoteIdentifier(name.Name)}";
 
     internal static string EscapeString(string s) => s.Replace("'", "''");
 

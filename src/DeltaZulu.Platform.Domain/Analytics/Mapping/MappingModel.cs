@@ -41,9 +41,17 @@ public sealed record ProjectionDef(string TargetColumn, ExprDef Expression)
 }
 
 public sealed record MappingQueryDef(
-    string SourceObject,
+    SchemaObjectName Source,
     ExprDef? Filter,
-    IReadOnlyList<ProjectionDef> Projections);
+    IReadOnlyList<ProjectionDef> Projections)
+{
+    public MappingQueryDef(string SourceObject, ExprDef? Filter, IReadOnlyList<ProjectionDef> Projections)
+        : this(SchemaObjectName.FromSimpleName(SourceObject), Filter, Projections)
+    {
+    }
+
+    public string SourceObject => Source.QualifiedName;
+}
 
 #endregion Projection and query model
 

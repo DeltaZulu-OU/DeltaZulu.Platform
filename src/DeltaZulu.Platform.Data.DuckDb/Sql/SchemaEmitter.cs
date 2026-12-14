@@ -213,7 +213,7 @@ public sealed class SchemaEmitter
         }
 
         sb.Append("FROM ");
-        sb.Append(DuckDbSqlText.EscapeQualifiedIdent(view.Mapping.SourceObject));
+        sb.Append(DuckDbSqlText.QuoteObjectName(view.Mapping.Source));
 
         if (view.Mapping.Filter is not null)
         {
@@ -238,13 +238,13 @@ public sealed class SchemaEmitter
                 $"Canonical view {view.QualifiedName} has null column metadata.");
         }
 
-        if (view.ParserViews is null)
+        if (view.ParserSources is null)
         {
             throw new InvalidOperationException(
                 $"Canonical view {view.QualifiedName} has null parser-view metadata.");
         }
 
-        if (view.ParserViews.Count == 0)
+        if (view.ParserSources.Count == 0)
         {
             throw new InvalidOperationException(
                 $"Canonical view {view.QualifiedName} has no parser views.");
@@ -260,7 +260,7 @@ public sealed class SchemaEmitter
             return DuckDbConnectionFactory.QuoteIdentifier(c.Name);
         }));
 
-        for (var i = 0; i < view.ParserViews.Count; i++)
+        for (var i = 0; i < view.ParserSources.Count; i++)
         {
             if (i > 0)
             {
@@ -270,7 +270,7 @@ public sealed class SchemaEmitter
             sb.Append("SELECT\n    ");
             sb.Append(canonicalColumns);
             sb.Append("\nFROM ");
-            sb.Append(DuckDbSqlText.EscapeQualifiedIdent(view.ParserViews[i]));
+            sb.Append(DuckDbSqlText.QuoteObjectName(view.ParserSources[i]));
         }
 
         return sb.ToString();
