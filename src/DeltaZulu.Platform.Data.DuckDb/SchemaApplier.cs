@@ -26,6 +26,86 @@ public sealed class SchemaApplier
     }
 
     /// <summary>
+    /// Apply the declared catalogue as one transaction and verify actual table
+    /// shape before accepting it. Existing incompatible tables are never rebuilt.
+    /// View result semantics are qualified separately from table constraints.
+    /// </summary>
+    public int ApplyCatalog(
+        IEnumerable<RawTableDef> rawTables,
+        IEnumerable<InternalTableDef> internalTables,
+        IEnumerable<ParserViewDef> parserViews,
+        IEnumerable<CanonicalViewDef> canonicalViews,
+        IEnumerable<InternalViewDef>? internalViews = null)
+    {
+        ArgumentNullException.ThrowIfNull(rawTables);
+        ArgumentNullException.ThrowIfNull(internalTables);
+        var raw = rawTables.ToArray();
+        var tables = internalTables.ToArray();
+        var ddl = new SchemaEmitter().EmitAll(raw, tables, parserViews, canonicalViews, internalViews);
+
+        using var lease = _connectionFactory.AcquireConnection();
+        var connection = lease.Connection;
+        using var transaction = connection.BeginTransaction();
+        foreach (var statement in ddl)
+            connection.Execute(statement, transaction: transaction);
+
+        foreach (var table in raw.Cast<SchemaObjectDef>().Concat(tables))
+            ThrowIfInvalid(table);
+        transaction.Commit();
+        return ddl.Count;
+    }
+
+    /// <summary>Ensure one declared physical table exists and matches its contract.</summary>
+    public void EnsureTable(SchemaObjectDef table)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        if (table is not (RawTableDef or InternalTableDef))
+            throw new ArgumentException("A physical table definition is required.", nameof(table));
+
+        using var lease = _connectionFactory.AcquireConnection();
+        var connection = lease.Connection;
+        using var transaction = connection.BeginTransaction();
+        connection.Execute($"CREATE SCHEMA IF NOT EXISTS {DuckDbConnectionFactory.QuoteIdentifier(table.Schema)}", transaction: transaction);
+        connection.Execute(new SchemaEmitter().EmitCreateTable(table), transaction: transaction);
+        ThrowIfInvalid(table);
+        transaction.Commit();
+    }
+
+    private void ThrowIfInvalid(SchemaObjectDef definition)
+    {
+        var mismatches = Validate(definition);
+        if (mismatches.Count > 0)
+            throw new InvalidOperationException($"Schema drift in {definition.QualifiedName}: {string.Join("; ", mismatches.Select(static m => m.Message))}");
+    }
+
+    public long CountRows(SchemaObjectName table)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        return QueryDevelopmentScalar($"SELECT count(*) FROM {DuckDbSqlText.QuoteObjectName(table)}");
+    }
+
+    public void SetDefaultSchema(string schema)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(schema);
+        using var lease = _connectionFactory.AcquireConnection();
+        lease.Connection.Execute($"SET schema = {DuckDbConnectionFactory.QuoteStringLiteral(schema)}");
+    }
+
+    /// <summary>Replace a development-only fixture atomically; never used for production retention.</summary>
+    public void ReplaceDevelopmentFixture(SchemaObjectName table, string seedSql, bool clearExisting)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentException.ThrowIfNullOrWhiteSpace(seedSql);
+        using var lease = _connectionFactory.AcquireConnection();
+        var connection = lease.Connection;
+        using var transaction = connection.BeginTransaction();
+        if (clearExisting)
+            connection.Execute($"DELETE FROM {DuckDbSqlText.QuoteObjectName(table)}", transaction: transaction);
+        connection.Execute(seedSql, transaction: transaction);
+        transaction.Commit();
+    }
+
+    /// <summary>
     /// Execute generated DDL statements in order. Throws on first failure.
     /// </summary>
     public void ApplyStatements(IEnumerable<string> statements)

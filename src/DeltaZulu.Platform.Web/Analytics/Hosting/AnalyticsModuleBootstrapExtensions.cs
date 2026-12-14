@@ -39,7 +39,7 @@ public static partial class AnalyticsModuleBootstrapExtensions
             await SourceObservationSeeder.SeedIfEmptyAsync(observationRepo);
 
             var applier = app.Services.GetRequiredService<SchemaApplier>();
-            var lakeRows = applier.QueryScalar("SELECT count(*) FROM internal.SourceObservations");
+            var lakeRows = applier.CountRows(new SchemaObjectName("internal", "SourceObservations"));
             if (lakeRows == 0)
             {
                 var snapshots = await observationRepo.ListLatestAsync();
@@ -54,18 +54,15 @@ public static partial class AnalyticsModuleBootstrapExtensions
 
     private static async Task BootstrapSchemaAsync(WebApplication app, bool seedDevelopmentMedallionSources) => await Task.Run(() => {
         var applier = app.Services.GetRequiredService<SchemaApplier>();
-        var emitter = new DeltaZulu.Platform.Data.DuckDb.Sql.SchemaEmitter();
-
-        var ddl = emitter.EmitAll(
+        var statementCount = applier.ApplyCatalog(
             rawTables: SchemaConventions.RawTables,
             internalTables: SchemaConventions.InternalTables,
             parserViews: SchemaConventions.ParserViews,
             canonicalViews: SchemaConventions.CanonicalViews,
             internalViews: SchemaConventions.InternalViews);
 
-        applier.ApplyStatements(ddl);
-        applier.ExecuteRaw($"SET schema = '{SchemaConventions.GoldenSchema}'");
-        LogSchemaBootstrapped(app.Logger, ddl.Count);
+        applier.SetDefaultSchema(SchemaConventions.GoldenSchema);
+        LogSchemaBootstrapped(app.Logger, statementCount);
 
         if (seedDevelopmentMedallionSources)
         {
@@ -80,7 +77,8 @@ public static partial class AnalyticsModuleBootstrapExtensions
         foreach (var (tableName, seedSql) in MockDataSeeder.GetMedallionSeedSqlByTable())
         {
             var expectedRows = expectedRowsByTable[tableName];
-            var existingRows = applier.QueryScalar($"SELECT count(*) FROM {tableName}");
+            var table = SchemaObjectName.FromSimpleName(tableName);
+            var existingRows = applier.CountRows(table);
 
             if (existingRows >= expectedRows)
             {
@@ -92,11 +90,10 @@ public static partial class AnalyticsModuleBootstrapExtensions
             {
                 LogRepairingUnderseededTable(logger, tableName, existingRows, expectedRows);
 
-                applier.ExecuteRaw($"DELETE FROM {tableName}");
             }
 
-            applier.ExecuteRaw(seedSql);
-            var insertedRows = applier.QueryScalar($"SELECT count(*) FROM {tableName}");
+            applier.ReplaceDevelopmentFixture(table, seedSql, clearExisting: existingRows > 0);
+            var insertedRows = applier.CountRows(table);
             LogSeeded(logger, insertedRows, tableName);
         }
     }

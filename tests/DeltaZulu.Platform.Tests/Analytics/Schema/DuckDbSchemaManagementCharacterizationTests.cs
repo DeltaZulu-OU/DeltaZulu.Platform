@@ -444,6 +444,38 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
     }
 
     [TestMethod]
+    public void ApplyCatalog_RejectsDriftAndRollsBackNewObjects()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        applier.ExecuteDevelopmentSql("CREATE TABLE schema_probe.existing (value VARCHAR)");
+        var existing = new InternalTableDef("schema_probe", "existing",
+            [new("value", DuckDbType.Integer, KustoType.Int)]);
+        var additional = RequiredTable("new_table");
+
+        var error = Assert.ThrowsExactly<InvalidOperationException>(() =>
+            applier.ApplyCatalog([], [additional, existing], [], []));
+        StringAssert.Contains(error.Message, "Schema drift");
+        Assert.AreEqual(0L, applier.QueryDevelopmentScalar(
+            "SELECT count(*) FROM duckdb_tables() WHERE schema_name = 'schema_probe' AND table_name = 'new_table'"));
+        Assert.AreEqual("VARCHAR", ReadScalar(factory,
+            "SELECT data_type FROM duckdb_columns() WHERE schema_name = 'schema_probe' AND table_name = 'existing'"));
+    }
+
+    [TestMethod]
+    public void ApplyCatalog_ReappliesMatchingSchemaWithoutLosingData()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var table = RequiredTable("catalog_probe");
+        applier.ApplyCatalog([], [table], [], []);
+        applier.ExecuteDevelopmentSql("INSERT INTO schema_probe.catalog_probe VALUES (42)");
+        applier.ApplyCatalog([], [table], [], []);
+        Assert.AreEqual(1L, applier.CountRows(table.ObjectName));
+        Assert.IsEmpty(applier.Validate(table));
+    }
+
+    [TestMethod]
     public void Validator_AcceptsMatchingIntegerTable()
     {
         using var factory = CreateFactory();
