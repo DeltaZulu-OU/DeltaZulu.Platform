@@ -1,0 +1,41 @@
+name: Regenerate security patch locks (temporary)
+
+on:
+  push:
+    branches: [test/aspnetcore-validation-patch]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Authenticate GitHub NuGet feed
+        shell: bash
+        env:
+          GH_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_PACKAGES_USER: ${{ github.actor }}
+        run: dotnet nuget update source deltazulu-github --username "$GH_PACKAGES_USER" --password "$GH_PACKAGES_TOKEN" --store-password-in-clear-text --configfile NuGet.config
+      - name: Regenerate dependency locks
+        run: dotnet restore --force --verbosity minimal
+      - name: Record lock changes for review
+        shell: bash
+        run: |
+          git diff -- ':(glob)**/packages.lock.json'
+          git status --short -- ':(glob)**/packages.lock.json'
+      - name: Validate regenerated locks
+        run: dotnet restore --locked-mode --verbosity minimal
+      - name: Verify package security resolution
+        run: dotnet list tests/DeltaZulu.Platform.Tests/DeltaZulu.Platform.Tests.csproj package --vulnerable --include-transitive
+      - name: Upload regenerated locks
+        uses: actions/upload-artifact@v6
+        with:
+          name: regenerated-package-locks
+          path: '**/packages.lock.json'
