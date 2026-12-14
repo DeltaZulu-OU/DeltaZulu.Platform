@@ -28,18 +28,20 @@ internal static class DuckDbSqlText
     }
 
     /// <summary>
-    /// Escape a possibly schema-qualified name (e.g. <c>silver.v_foo</c>) by
-    /// escaping each dot-separated segment independently. Escaping the whole
-    /// string would quote the dot and treat it as one identifier.
+    /// Render schema-object identity from its declared components, never by
+    /// splitting the display name. Each component can itself contain a dot.
+    /// </summary>
+    internal static string QuoteObjectName(SchemaObjectDef definition) =>
+        $"{DuckDbConnectionFactory.QuoteIdentifier(definition.Schema)}.{DuckDbConnectionFactory.QuoteIdentifier(definition.Name)}";
+
+    /// <summary>
+    /// Render existing dot-separated mapping source references. These strings
+    /// still use the legacy convention of a dot as a component separator.
     /// </summary>
     internal static string EscapeQualifiedIdent(string qualifiedName)
     {
-        if (string.IsNullOrEmpty(qualifiedName))
-        {
-            return EscapeIdent(qualifiedName);
-        }
-
-        return string.Join(".", qualifiedName.Split('.').Select(EscapeIdent));
+        ArgumentException.ThrowIfNullOrWhiteSpace(qualifiedName);
+        return string.Join(".", qualifiedName.Split('.').Select(DuckDbConnectionFactory.QuoteIdentifier));
     }
 
     internal static string EscapeString(string s) => s.Replace("'", "''");

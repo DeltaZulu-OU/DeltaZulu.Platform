@@ -204,36 +204,76 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
     }
 
     [TestMethod]
-    public void DottedSchemaName_IsSplitInsteadOfPreservingObjectIdentity()
+    public void SchemaObjectIdentity_PreservesDotsAndEmbeddedQuotes()
     {
         using var factory = CreateFactory();
         var applier = new SchemaApplier(factory);
-        applier.ExecuteDevelopmentSql("CREATE SCHEMA \"probe.segment\"");
-        var table = new InternalTableDef("probe.segment", "identity_probe",
-            [new("value", DuckDbType.Integer, KustoType.Int)]);
-        var ddl = new SchemaEmitter().EmitCreateTable(table);
+        var table = new InternalTableDef("probe.segment", "table.part",
+            [new("column\"part", DuckDbType.Integer, KustoType.Int)]);
+        var emitter = new SchemaEmitter();
 
-        // F05: a dot in one schema identifier is rendered as a qualification separator.
-        StringAssert.Contains(ddl, "probe.segment.identity_probe");
-        Assert.ThrowsExactly<DuckDBException>(() => applier.ApplyStatements([ddl]));
-        Assert.AreEqual(0L, applier.QueryDevelopmentScalar(
-            "SELECT count(*) FROM duckdb_tables() WHERE schema_name = 'probe.segment' AND table_name = 'identity_probe'"));
+        applier.ApplyStatements(emitter.EmitAll([], [table], [], []));
+
+        Assert.AreEqual(1L, applier.QueryDevelopmentScalar(
+            "SELECT count(*) FROM duckdb_tables() WHERE schema_name = 'probe.segment' AND table_name = 'table.part'"));
+        Assert.AreEqual(1L, applier.QueryDevelopmentScalar(
+            "SELECT count(*) FROM duckdb_columns() WHERE schema_name = 'probe.segment' AND table_name = 'table.part' AND column_name = 'column\"part'"));
+        Assert.IsEmpty(applier.Validate(table));
     }
 
     [TestMethod]
-    public void ReservedColumnName_IsNotQuoted()
+    public void ReservedSchemaTableAndColumnNames_AreQuoted()
     {
         using var factory = CreateFactory();
         var applier = new SchemaApplier(factory);
-        var table = new InternalTableDef("schema_probe", "reserved_probe",
-            [new("select", DuckDbType.Integer, KustoType.Int)]);
-        var ddl = new SchemaEmitter().EmitCreateTable(table);
+        var table = new InternalTableDef("select", "order",
+            [new("from", DuckDbType.Integer, KustoType.Int)]);
+        var emitter = new SchemaEmitter();
 
-        // F06: SQL keyword is emitted as an ordinary unquoted identifier.
-        StringAssert.Contains(ddl, "select INTEGER");
-        Assert.ThrowsExactly<DuckDBException>(() => applier.ApplyStatements([ddl]));
-        Assert.AreEqual(0L, applier.QueryDevelopmentScalar(
-            "SELECT count(*) FROM duckdb_tables() WHERE schema_name = 'schema_probe' AND table_name = 'reserved_probe'"));
+        applier.ApplyStatements(emitter.EmitAll([], [table], [], []));
+        applier.ExecuteDevelopmentSql("INSERT INTO \"select\".\"order\" VALUES (42)");
+
+        Assert.AreEqual(42L, applier.QueryDevelopmentScalar("SELECT \"from\" FROM \"select\".\"order\""));
+        Assert.IsEmpty(applier.Validate(table));
+    }
+
+    [TestMethod]
+    public void InternalViewIdentity_PreservesDeclaredComponents()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var view = new InternalViewDef("probe.segment", "view.part",
+            "SELECT 42 AS \"select\"",
+            [new("select", DuckDbType.Integer, KustoType.Int)]);
+        var emitter = new SchemaEmitter();
+
+        applier.ApplyStatements(emitter.EmitAll([], [], [], [], [view]));
+
+        Assert.AreEqual(42L, applier.QueryDevelopmentScalar("SELECT \"select\" FROM \"probe.segment\".\"view.part\""));
+        Assert.IsEmpty(applier.Validate(view));
+    }
+
+    [TestMethod]
+    public void ParserAndCanonicalViews_QuoteReservedSourceAndColumnNames()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var column = new ColumnDef("select", DuckDbType.Integer, KustoType.Int);
+        var table = new InternalTableDef("schema_probe", "order", [column]);
+        var mapping = new DeltaZulu.Platform.Domain.Analytics.Mapping.MappingQueryDef(
+            "schema_probe.order", null,
+            [DeltaZulu.Platform.Domain.Analytics.Mapping.MapDsl.Map("select",
+                DeltaZulu.Platform.Domain.Analytics.Mapping.MapDsl.Col("select"))]);
+        var parser = new ParserViewDef("schema_probe", "where", "test", "group", mapping, [column]);
+        var canonical = new CanonicalViewDef("schema_probe", "group", ["schema_probe.where"], [column]);
+        var emitter = new SchemaEmitter();
+
+        applier.ApplyStatements(emitter.EmitAll([], [table], [parser], [canonical]));
+        applier.ExecuteDevelopmentSql("INSERT INTO \"schema_probe\".\"order\" VALUES (42)");
+
+        Assert.AreEqual(42L, applier.QueryDevelopmentScalar("SELECT \"select\" FROM \"schema_probe\".\"group\""));
+        Assert.IsEmpty(applier.Validate(parser));
+        Assert.IsEmpty(applier.Validate(canonical));
     }
 
     [TestMethod]

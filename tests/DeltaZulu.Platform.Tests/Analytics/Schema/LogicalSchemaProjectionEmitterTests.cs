@@ -13,7 +13,7 @@ public sealed class LogicalSchemaProjectionEmitterTests
         var table = LogicalSchemaProjection.ToSilverTable(BuiltInLogicalSchemas.CefFirewallV1);
         var duckDb = new SchemaEmitter().EmitCreateTable(table);
         var proton = new ProtonSchemaEmitter().EmitStream(table);
-        StringAssert.Contains(duckDb, "TransactionAmount DECIMAL(18,2)");
+        StringAssert.Contains(duckDb, "\"TransactionAmount\" DECIMAL(18,2)");
         StringAssert.Contains(proton, "TransactionAmount nullable(decimal(18,2))");
         StringAssert.Contains(proton, "EventTime nullable(datetime64(6, 'UTC'))");
         Assert.IsFalse(duckDb.Contains("AgentBuild", StringComparison.Ordinal));

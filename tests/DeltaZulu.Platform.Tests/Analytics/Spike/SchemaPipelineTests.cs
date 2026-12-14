@@ -46,12 +46,12 @@ public sealed class SchemaPipelineTests
             canonicalViews: SchemaConventions.CanonicalViews);
 
         Assert.IsGreaterThanOrEqualTo(15, ddl.Count, $"Expected active medallion DDL, got {ddl.Count} statements.");
-        Assert.Contains(sql => sql.Contains("CREATE TABLE IF NOT EXISTS bronze.windows_sysmon_event"), ddl);
-        Assert.Contains(sql => sql.Contains("CREATE TABLE IF NOT EXISTS bronze.windows_security_event"), ddl);
-        Assert.Contains(sql => sql.Contains("CREATE TABLE IF NOT EXISTS bronze.dns_server_event"), ddl);
-        Assert.Contains(sql => sql.Contains("CREATE OR REPLACE VIEW golden.ProcessEvent"), ddl);
-        Assert.Contains(sql => sql.Contains("CREATE OR REPLACE VIEW golden.NetworkSession"), ddl);
-        Assert.Contains(sql => sql.Contains("CREATE OR REPLACE VIEW golden.Dns"), ddl);
+        Assert.Contains(sql => sql.Contains("CREATE TABLE IF NOT EXISTS \"bronze\".\"windows_sysmon_event\""), ddl);
+        Assert.Contains(sql => sql.Contains("CREATE TABLE IF NOT EXISTS \"bronze\".\"windows_security_event\""), ddl);
+        Assert.Contains(sql => sql.Contains("CREATE TABLE IF NOT EXISTS \"bronze\".\"dns_server_event\""), ddl);
+        Assert.Contains(sql => sql.Contains("CREATE OR REPLACE VIEW \"golden\".\"ProcessEvent\""), ddl);
+        Assert.Contains(sql => sql.Contains("CREATE OR REPLACE VIEW \"golden\".\"NetworkSession\""), ddl);
+        Assert.Contains(sql => sql.Contains("CREATE OR REPLACE VIEW \"golden\".\"Dns\""), ddl);
     }
 
     [TestMethod]
@@ -61,10 +61,10 @@ public sealed class SchemaPipelineTests
         {
             var sql = _emitter.EmitCanonicalView(view);
 
-            Assert.Contains($"CREATE OR REPLACE VIEW {view.QualifiedName}", sql);
+            Assert.Contains($"CREATE OR REPLACE VIEW \"{view.Schema}\".\"{view.Name}\"", sql);
             foreach (var parserView in view.ParserViews)
             {
-                Assert.Contains($"FROM {parserView}", sql);
+                Assert.Contains($"FROM {string.Join(".", parserView.Split('.').Select(part => $"\"{part}\""))}", sql);
             }
 
             Assert.DoesNotContain("ProcessEvents", sql);
@@ -79,9 +79,9 @@ public sealed class SchemaPipelineTests
             .Select(view => _emitter.EmitParserView(view))
             .ToArray();
 
-        Assert.Contains(sql => sql.Contains("FROM bronze.windows_sysmon_event"), parserSql);
-        Assert.Contains(sql => sql.Contains("FROM bronze.windows_security_event"), parserSql);
-        Assert.Contains(sql => sql.Contains("FROM bronze.dns_server_event"), parserSql);
+        Assert.Contains(sql => sql.Contains("FROM \"bronze\".\"windows_sysmon_event\""), parserSql);
+        Assert.Contains(sql => sql.Contains("FROM \"bronze\".\"windows_security_event\""), parserSql);
+        Assert.Contains(sql => sql.Contains("FROM \"bronze\".\"dns_server_event\""), parserSql);
         Assert.DoesNotContain(sql => sql.Contains("windows_event_json"), parserSql);
     }
 
@@ -107,37 +107,37 @@ public sealed class SchemaPipelineTests
     [TestMethod]
     public void Extraction_ProcessEventRepresentativeFields()
     {
-        Assert.IsGreaterThanOrEqualTo(1, _applier.QueryScalar("SELECT count(*) FROM golden.ProcessEvent WHERE FileName = 'cmd.exe'"));
-        Assert.IsGreaterThanOrEqualTo(5, _applier.QueryScalar("SELECT count(*) FROM golden.ProcessEvent WHERE FolderPath LIKE '%System32%'"));
-        Assert.IsGreaterThanOrEqualTo(5, _applier.QueryScalar("SELECT count(*) FROM golden.ProcessEvent WHERE AccountName = 'CORP\\alice'"));
-        Assert.IsGreaterThanOrEqualTo(1, _applier.QueryScalar("SELECT count(*) FROM golden.ProcessEvent WHERE ProcessCommandLine LIKE '%mimikatz%'"));
-        Assert.AreEqual(1L, _applier.QueryScalar("SELECT count(DISTINCT ActionType) FROM golden.ProcessEvent"));
+        Assert.IsGreaterThanOrEqualTo(1, _applier.QueryScalar("SELECT count(*) FROM \"golden\".\"ProcessEvent\" WHERE FileName = 'cmd.exe'"));
+        Assert.IsGreaterThanOrEqualTo(5, _applier.QueryScalar("SELECT count(*) FROM \"golden\".\"ProcessEvent\" WHERE FolderPath LIKE '%System32%'"));
+        Assert.IsGreaterThanOrEqualTo(5, _applier.QueryScalar("SELECT count(*) FROM \"golden\".\"ProcessEvent\" WHERE AccountName = 'CORP\\alice'"));
+        Assert.IsGreaterThanOrEqualTo(1, _applier.QueryScalar("SELECT count(*) FROM \"golden\".\"ProcessEvent\" WHERE ProcessCommandLine LIKE '%mimikatz%'"));
+        Assert.AreEqual(1L, _applier.QueryScalar("SELECT count(DISTINCT ActionType) FROM \"golden\".\"ProcessEvent\""));
     }
 
     [TestMethod]
     public void Analytics_NetworkAndDnsScenarios()
     {
-        Assert.IsGreaterThanOrEqualTo(1, _applier.QueryScalar("SELECT count(*) FROM golden.NetworkSession WHERE RemotePort = 4444"));
-        Assert.IsGreaterThanOrEqualTo(1, _applier.QueryScalar("SELECT count(*) FROM golden.NetworkSession WHERE RemotePort = 445"));
-        Assert.IsGreaterThanOrEqualTo(4, _applier.QueryScalar("SELECT count(*) FROM golden.NetworkSession WHERE RemoteIP = '203.0.113.60' AND RemoteUrl IS NULL"));
-        Assert.IsGreaterThanOrEqualTo(3, _applier.QueryScalar("SELECT count(*) FROM golden.Dns WHERE QueryName LIKE '%example.test%'"));
+        Assert.IsGreaterThanOrEqualTo(1, _applier.QueryScalar("SELECT count(*) FROM \"golden\".\"NetworkSession\" WHERE RemotePort = 4444"));
+        Assert.IsGreaterThanOrEqualTo(1, _applier.QueryScalar("SELECT count(*) FROM \"golden\".\"NetworkSession\" WHERE RemotePort = 445"));
+        Assert.IsGreaterThanOrEqualTo(4, _applier.QueryScalar("SELECT count(*) FROM \"golden\".\"NetworkSession\" WHERE RemoteIP = '203.0.113.60' AND RemoteUrl IS NULL"));
+        Assert.IsGreaterThanOrEqualTo(3, _applier.QueryScalar("SELECT count(*) FROM \"golden\".\"Dns\" WHERE QueryName LIKE '%example.test%'"));
     }
 
     [TestMethod]
     public void Analytics_ProcessScenarios()
     {
-        Assert.IsGreaterThanOrEqualTo(3, _applier.QueryScalar("SELECT count(*) FROM golden.ProcessEvent WHERE FileName IN ('mimikatz.exe', 'rundll32.exe', 'procdump.exe')"));
-        Assert.IsGreaterThanOrEqualTo(4, _applier.QueryScalar("SELECT count(*) FROM golden.ProcessEvent WHERE FileName IN ('whoami.exe', 'net.exe', 'ipconfig.exe', 'nltest.exe')"));
-        Assert.IsGreaterThanOrEqualTo(4, _applier.QueryScalar("SELECT count(*) FROM golden.ProcessEvent WHERE FileName IN ('schtasks.exe', 'reg.exe', 'sc.exe', 'at.exe')"));
-        Assert.IsGreaterThanOrEqualTo(2, _applier.QueryScalar("SELECT count(*) FROM golden.ProcessEvent WHERE FileName = 'powershell.exe' AND lower(ProcessCommandLine) LIKE '%enc%'"));
+        Assert.IsGreaterThanOrEqualTo(3, _applier.QueryScalar("SELECT count(*) FROM \"golden\".\"ProcessEvent\" WHERE FileName IN ('mimikatz.exe', 'rundll32.exe', 'procdump.exe')"));
+        Assert.IsGreaterThanOrEqualTo(4, _applier.QueryScalar("SELECT count(*) FROM \"golden\".\"ProcessEvent\" WHERE FileName IN ('whoami.exe', 'net.exe', 'ipconfig.exe', 'nltest.exe')"));
+        Assert.IsGreaterThanOrEqualTo(4, _applier.QueryScalar("SELECT count(*) FROM \"golden\".\"ProcessEvent\" WHERE FileName IN ('schtasks.exe', 'reg.exe', 'sc.exe', 'at.exe')"));
+        Assert.IsGreaterThanOrEqualTo(2, _applier.QueryScalar("SELECT count(*) FROM \"golden\".\"ProcessEvent\" WHERE FileName = 'powershell.exe' AND lower(ProcessCommandLine) LIKE '%enc%'"));
     }
 
     [TestMethod]
     public void MockData_FlowsIntoActiveGoldenViews()
     {
-        Assert.IsGreaterThanOrEqualTo(10, _applier.QueryScalar("SELECT count(*) FROM golden.ProcessEvent"));
-        Assert.IsGreaterThanOrEqualTo(4, _applier.QueryScalar("SELECT count(*) FROM golden.NetworkSession"));
-        Assert.IsGreaterThanOrEqualTo(5, _applier.QueryScalar("SELECT count(*) FROM golden.Dns"));
+        Assert.IsGreaterThanOrEqualTo(10, _applier.QueryScalar("SELECT count(*) FROM \"golden\".\"ProcessEvent\""));
+        Assert.IsGreaterThanOrEqualTo(4, _applier.QueryScalar("SELECT count(*) FROM \"golden\".\"NetworkSession\""));
+        Assert.IsGreaterThanOrEqualTo(5, _applier.QueryScalar("SELECT count(*) FROM \"golden\".\"Dns\""));
     }
 
     [TestMethod]

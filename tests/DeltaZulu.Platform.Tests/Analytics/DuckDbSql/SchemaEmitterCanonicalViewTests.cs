@@ -26,10 +26,10 @@ public sealed class SchemaEmitterCanonicalViewTests
 
         Assert.DoesNotContain("SELECT *", sql);
         Assert.Contains(
-            "SELECT\n    Timestamp,\n    DeviceName,\n    FileName\nFROM silver.v_processevent_windows_sysmon_eid1",
+            "SELECT\n    \"Timestamp\",\n    \"DeviceName\",\n    \"FileName\"\nFROM \"silver\".\"v_processevent_windows_sysmon_eid1\"",
             sql);
         Assert.Contains(
-            "UNION ALL\nSELECT\n    Timestamp,\n    DeviceName,\n    FileName\nFROM silver.v_processevent_windows_security_eid4688",
+            "UNION ALL\nSELECT\n    \"Timestamp\",\n    \"DeviceName\",\n    \"FileName\"\nFROM \"silver\".\"v_processevent_windows_security_eid4688\"",
             sql);
     }
 
@@ -49,7 +49,7 @@ public sealed class SchemaEmitterCanonicalViewTests
         var sql = new SchemaEmitter().EmitCanonicalView(view);
 
         Assert.Contains(
-            "SELECT\n    ThirdColumn,\n    FirstColumn,\n    SecondColumn\nFROM silver.v_dns_source",
+            "SELECT\n    \"ThirdColumn\",\n    \"FirstColumn\",\n    \"SecondColumn\"\nFROM \"silver\".\"v_dns_source\"",
             sql);
     }
 }

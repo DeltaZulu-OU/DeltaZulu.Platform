@@ -98,7 +98,7 @@ public sealed class SchemaApplier
     {
         ArgumentNullException.ThrowIfNull(expected);
 
-        var actual = DescribeObject(expected.QualifiedName);
+        var actual = DescribeObject(DuckDbSqlText.QuoteObjectName(expected));
         var mismatches = new List<SchemaMismatch>();
 
         var canonicalTypes = new Dictionary<string, string>(StringComparer.Ordinal);

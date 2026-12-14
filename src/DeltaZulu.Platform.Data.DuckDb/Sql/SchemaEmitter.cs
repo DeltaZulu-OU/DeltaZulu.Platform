@@ -53,7 +53,7 @@ public sealed class SchemaEmitter
             .ToList();
 
         var statements = schemaNames
-            .ConvertAll(schema => $"CREATE SCHEMA IF NOT EXISTS {DuckDbSqlText.EscapeIdent(schema)}")
+            .ConvertAll(schema => $"CREATE SCHEMA IF NOT EXISTS {DuckDbConnectionFactory.QuoteIdentifier(schema)}")
 ;
 
         // Raw tables
@@ -104,7 +104,7 @@ public sealed class SchemaEmitter
 
         var sb = new StringBuilder();
         sb.Append("CREATE TABLE IF NOT EXISTS ");
-        sb.Append(DuckDbSqlText.EscapeQualifiedIdent(table.QualifiedName));
+        sb.Append(DuckDbSqlText.QuoteObjectName(table));
         sb.Append(" (\n");
 
         for (var i = 0; i < table.Columns.Count; i++)
@@ -113,7 +113,7 @@ public sealed class SchemaEmitter
             ArgumentNullException.ThrowIfNull(col);
 
             sb.Append("    ");
-            sb.Append(DuckDbSqlText.EscapeIdent(col.Name));
+            sb.Append(DuckDbConnectionFactory.QuoteIdentifier(col.Name));
             sb.Append(' ');
             sb.Append(DuckDbSqlText.ColumnTypeSql(col));
             if (!col.Nullable)
@@ -147,7 +147,7 @@ public sealed class SchemaEmitter
                 $"Internal view {view.QualifiedName} has no SQL body.");
         }
 
-        return $"CREATE OR REPLACE VIEW {DuckDbSqlText.EscapeQualifiedIdent(view.QualifiedName)} AS\n{view.SqlBody.Trim()}";
+        return $"CREATE OR REPLACE VIEW {DuckDbSqlText.QuoteObjectName(view)} AS\n{view.SqlBody.Trim()}";
     }
 
     #endregion Internal view (internal.v_*)
@@ -178,7 +178,7 @@ public sealed class SchemaEmitter
 
         var sb = new StringBuilder();
         sb.Append("CREATE OR REPLACE VIEW ");
-        sb.Append(DuckDbSqlText.EscapeQualifiedIdent(view.QualifiedName));
+        sb.Append(DuckDbSqlText.QuoteObjectName(view));
         sb.Append(" AS\nSELECT\n");
 
         // Build column type lookup for typed NULL emission
@@ -203,7 +203,7 @@ public sealed class SchemaEmitter
             }
 
             sb.Append(" AS ");
-            sb.Append(DuckDbSqlText.EscapeIdent(proj.TargetColumn));
+            sb.Append(DuckDbConnectionFactory.QuoteIdentifier(proj.TargetColumn));
             if (i < view.Mapping.Projections.Count - 1)
             {
                 sb.Append(',');
@@ -252,12 +252,12 @@ public sealed class SchemaEmitter
 
         var sb = new StringBuilder();
         sb.Append("CREATE OR REPLACE VIEW ");
-        sb.Append(DuckDbSqlText.EscapeQualifiedIdent(view.QualifiedName));
+        sb.Append(DuckDbSqlText.QuoteObjectName(view));
         sb.Append(" AS\n");
 
         var canonicalColumns = string.Join(",\n    ", view.Columns.Select(c => {
             ArgumentNullException.ThrowIfNull(c);
-            return DuckDbSqlText.EscapeIdent(c.Name);
+            return DuckDbConnectionFactory.QuoteIdentifier(c.Name);
         }));
 
         for (var i = 0; i < view.ParserViews.Count; i++)
@@ -346,7 +346,7 @@ public sealed class SchemaEmitter
 
     private string EmitMappingExpr(ExprDef expr) => expr switch
     {
-        ColumnExpr col => DuckDbSqlText.EscapeIdent(col.Name),
+        ColumnExpr col => DuckDbConnectionFactory.QuoteIdentifier(col.Name),
         LiteralExpr lit => EmitMappingLiteral(lit),
         JsonTextExpr json => $"json_extract_string({EmitMappingExpr(json.JsonColumn)}, '{SqlLiteralEscaping.EscapeSingleQuotes(json.Path)}')",
         JsonExistsExpr json => $"json_exists({EmitMappingExpr(json.JsonColumn)}, '{SqlLiteralEscaping.EscapeSingleQuotes(json.Path)}')",

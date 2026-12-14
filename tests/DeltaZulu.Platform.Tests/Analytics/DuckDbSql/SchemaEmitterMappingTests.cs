@@ -30,8 +30,8 @@ public sealed class SchemaEmitterMappingTests
 
         var sql = new SchemaEmitter().EmitParserView(view);
 
-        Assert.Contains("json_exists(raw_log, '$.EventID')", sql);
-        Assert.Contains("json_extract_string(raw_log, '$.EventID') AS RawEventId", sql);
+        Assert.Contains("json_exists(\"raw_log\", '$.EventID')", sql);
+        Assert.Contains("json_extract_string(\"raw_log\", '$.EventID') AS \"RawEventId\"", sql);
     }
 
     [TestMethod]
@@ -54,7 +54,7 @@ public sealed class SchemaEmitterMappingTests
 
         var sql = new SchemaEmitter().EmitParserView(view);
 
-        Assert.Contains("json_exists(raw_log, '$.weird''path')", sql);
+        Assert.Contains("json_exists(\"raw_log\", '$.weird''path')", sql);
     }
 
     [TestMethod]
@@ -77,6 +77,6 @@ public sealed class SchemaEmitterMappingTests
 
         var sql = new SchemaEmitter().EmitParserView(view);
 
-        Assert.Contains("TRY_CAST(json_extract_string(raw_log, '$.ProcessId') AS BIGINT) AS ProcessId", sql);
+        Assert.Contains("TRY_CAST(json_extract_string(\"raw_log\", '$.ProcessId') AS BIGINT) AS \"ProcessId\"", sql);
     }
 }
