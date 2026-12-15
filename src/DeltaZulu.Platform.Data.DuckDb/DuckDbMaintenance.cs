@@ -8,6 +8,23 @@ namespace DeltaZulu.Platform.Data.DuckDb;
 /// </summary>
 public sealed class DuckDbMaintenance(DuckDbConnectionFactory factory)
 {
+    /// <summary>Report current native catalogue health without exposing a SQL execution surface.</summary>
+    public DuckDbMaintenanceStatus ReadStatus()
+    {
+        using var lease = factory.AcquireConnection();
+        var conn = lease.Connection;
+        var version = conn.ExecuteScalar<string>("SELECT version()")
+            ?? throw new InvalidOperationException("DuckDB did not report an engine version.");
+        var database = conn.ExecuteScalar<string>("SELECT current_database()")
+            ?? throw new InvalidOperationException("DuckDB did not report a current database.");
+        var tables = conn.ExecuteScalar<long>(
+            "SELECT count(*) FROM duckdb_tables() WHERE database_name = current_database() AND NOT internal");
+        var views = conn.ExecuteScalar<long>(
+            "SELECT count(*) FROM duckdb_views() WHERE database_name = current_database() AND NOT internal");
+        var databases = conn.ExecuteScalar<long>("SELECT count(*) FROM duckdb_databases() WHERE NOT internal");
+        return new(version, database, tables, views, databases);
+    }
+
     public void Checkpoint()
     {
         using var lease = factory.AcquireConnection();
@@ -70,3 +87,7 @@ public sealed class DuckDbMaintenance(DuckDbConnectionFactory factory)
         }
     }
 }
+
+/// <summary>Snapshot of the current native session catalogue; not a storage integrity or backup verdict.</summary>
+public sealed record DuckDbMaintenanceStatus(string EngineVersion, string CurrentDatabase, long TableCount,
+    long ViewCount, long DatabaseCount);

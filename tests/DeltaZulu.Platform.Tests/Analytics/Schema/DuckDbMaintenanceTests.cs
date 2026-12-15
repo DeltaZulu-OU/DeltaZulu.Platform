@@ -7,6 +7,27 @@ namespace DeltaZulu.Platform.Tests.Analytics.Schema;
 public sealed class DuckDbMaintenanceTests
 {
     [TestMethod]
+    public void ReadStatus_ReportsNativeCatalogueAndAdditionalDatabaseCount()
+    {
+        using var factory = new DuckDbConnectionFactory("DataSource=:memory:", startupSql: []);
+        var applier = new SchemaApplier(factory);
+        var maintenance = new DuckDbMaintenance(factory);
+        var before = maintenance.ReadStatus();
+        Assert.IsFalse(string.IsNullOrWhiteSpace(before.EngineVersion));
+        Assert.IsFalse(string.IsNullOrWhiteSpace(before.CurrentDatabase));
+        Assert.AreEqual(1L, before.DatabaseCount);
+        applier.ExecuteDevelopmentSql("CREATE TABLE status_probe (id INTEGER)");
+        applier.ExecuteDevelopmentSql("CREATE VIEW status_view AS SELECT id FROM status_probe");
+        applier.ExecuteDevelopmentSql("ATTACH ':memory:' AS status_extra");
+
+        var after = maintenance.ReadStatus();
+        Assert.AreEqual(before.CurrentDatabase, after.CurrentDatabase);
+        Assert.AreEqual(before.TableCount + 1, after.TableCount);
+        Assert.AreEqual(before.ViewCount + 1, after.ViewCount);
+        Assert.AreEqual(2L, after.DatabaseCount);
+    }
+
+    [TestMethod]
     public void NativeSnapshot_ReopensAndRestoresIntoNewFile()
     {
         var root = Path.Combine(Path.GetTempPath(), "dz-snapshot-" + Guid.NewGuid().ToString("N"));

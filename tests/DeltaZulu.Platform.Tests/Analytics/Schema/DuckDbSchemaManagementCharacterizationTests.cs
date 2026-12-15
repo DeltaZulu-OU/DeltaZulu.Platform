@@ -647,6 +647,36 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
         Assert.AreEqual("required_value", mismatches[0].ActualType);
     }
 
+    [TestMethod]
+    public void ApplyCatalog_ActiveCatalogueReappliesWithoutDroppingDataOrProvenance()
+    {
+        using var factory = new DuckDbConnectionFactory("DataSource=:memory:", startupSql: []);
+        var applier = new SchemaApplier(factory);
+        int Apply() => applier.ApplyCatalog(SchemaConventions.RawTables, SchemaConventions.InternalTables,
+            SchemaConventions.ParserViews, SchemaConventions.CanonicalViews, SchemaConventions.InternalViews);
+        var ddlCount = Apply();
+
+        var expectedCount = SchemaConventions.RawTables.Count + SchemaConventions.InternalTables.Count +
+            SchemaConventions.ParserViews.Count + SchemaConventions.CanonicalViews.Count +
+            SchemaConventions.InternalViews.Count;
+        var recorder = new SchemaProvenanceRecorder(factory);
+        var before = recorder.ReadRecordedProvenance();
+        Assert.HasCount(expectedCount, before);
+        Assert.AreEqual(500L, applier.SeedDevelopmentMedallionSources().Sum(r => r.FinalRows));
+
+        Assert.AreEqual(ddlCount, Apply());
+        CollectionAssert.AreEqual(before.ToArray(), recorder.ReadRecordedProvenance().ToArray());
+        Assert.AreEqual(500L, SchemaConventions.RawTables.Sum(t => applier.CountRows(t.ObjectName)));
+        foreach (var view in SchemaConventions.CanonicalViews)
+            Assert.IsEmpty(applier.Validate(view), view.QualifiedName);
+
+        var drift = new SchemaProvenanceDriftDetector(recorder).DetectDrift(SchemaConventions.RawTables,
+            SchemaConventions.InternalTables, SchemaConventions.ParserViews, SchemaConventions.CanonicalViews,
+            SchemaConventions.InternalViews);
+        Assert.HasCount(expectedCount, drift);
+        Assert.IsTrue(drift.All(d => d.Status == SchemaProvenanceDriftStatus.Unchanged));
+    }
+
     private static InternalTableDef RequiredTable(string name) =>
         new("schema_probe", name, [new("required_value", DuckDbType.Integer, KustoType.Int, Nullable: false)]);
 
