@@ -124,12 +124,12 @@ internal static class InternalViewSql
                 COUNT(*) FILTER (WHERE HealthStatus = 'Degraded') AS DegradedCount,
                 COUNT(*) FILTER (WHERE HealthStatus = 'Disabled') AS DisabledCount,
                 COUNT(*) FILTER (WHERE HealthStatus = 'Inactive') AS InactiveCount,
-                COALESCE(SUM(ForwardedCount), 0) AS TotalForwarded,
-                COALESCE(SUM(DiscardedCount), 0) AS TotalDiscarded,
-                COALESCE(SUM(ForwardFailedCount), 0) AS TotalForwardFailed,
-                COALESCE(SUM(ReadCount), 0) AS TotalRead,
-                COALESCE(SUM(KeptAfterFilterCount), 0) AS TotalKept,
-                COALESCE(SUM(ReadErrorCount), 0) AS TotalReadErrors,
+                CAST(COALESCE(SUM(ForwardedCount), 0) AS BIGINT) AS TotalForwarded,
+                CAST(COALESCE(SUM(DiscardedCount), 0) AS BIGINT) AS TotalDiscarded,
+                CAST(COALESCE(SUM(ForwardFailedCount), 0) AS BIGINT) AS TotalForwardFailed,
+                CAST(COALESCE(SUM(ReadCount), 0) AS BIGINT) AS TotalRead,
+                CAST(COALESCE(SUM(KeptAfterFilterCount), 0) AS BIGINT) AS TotalKept,
+                CAST(COALESCE(SUM(ReadErrorCount), 0) AS BIGINT) AS TotalReadErrors,
                 {SafeRatio("COALESCE(SUM(DiscardedCount), 0)", "COALESCE(SUM(ReadCount), 0)")} AS OverallDiscardRatio,
                 {SafeRatio("COALESCE(SUM(ForwardedCount), 0)", "COALESCE(SUM(ReadCount), 0)")} AS ForwardingYield,
                 {SafeRatio("COALESCE(SUM(ForwardFailedCount), 0)", "COALESCE(SUM(ForwardedCount), 0) + COALESCE(SUM(ForwardFailedCount), 0)")} AS ForwardFailureRate,
@@ -148,9 +148,9 @@ internal static class InternalViewSql
                 COUNT(*) FILTER (WHERE HealthStatus = 'Degraded') AS DegradedCount,
                 COUNT(*) FILTER (WHERE HealthStatus = 'Disabled') AS DisabledCount,
                 COUNT(*) FILTER (WHERE ConfigDrift) AS ConfigDriftCount,
-                COALESCE(SUM(QueueDepth), 0) AS TotalQueueDepth,
-                COALESCE(SUM(DroppedCount), 0) AS TotalDropped,
-                COALESCE(SUM(ForwardFailedCount), 0) AS TotalForwardFailed,
+                CAST(COALESCE(SUM(QueueDepth), 0) AS BIGINT) AS TotalQueueDepth,
+                CAST(COALESCE(SUM(DroppedCount), 0) AS BIGINT) AS TotalDropped,
+                CAST(COALESCE(SUM(ForwardFailedCount), 0) AS BIGINT) AS TotalForwardFailed,
                 COALESCE(MAX(BufferPressure), 0) AS MaxBufferPressure
             FROM internal.AgentLatest
             GROUP BY TenantId
@@ -168,9 +168,9 @@ internal static class InternalViewSql
                 COUNT(*) FILTER (WHERE s.HealthStatus = 'Degraded') AS DegradedSourceCount,
                 COUNT(*) FILTER (WHERE s.HealthStatus = 'Inactive') AS InactiveSourceCount,
                 COUNT(*) FILTER (WHERE s.HealthStatus = 'Disabled') AS DisabledSourceCount,
-                COALESCE(SUM(s.ForwardedCount), 0) AS TotalForwarded,
+                CAST(COALESCE(SUM(s.ForwardedCount), 0) AS BIGINT) AS TotalForwarded,
                 COALESCE(MAX(a.DroppedCount), 0) AS LatestAgentDroppedCount,
-                COALESCE(SUM(s.ForwardFailedCount), 0) AS SourceForwardFailedCount,
+                CAST(COALESCE(SUM(s.ForwardFailedCount), 0) AS BIGINT) AS SourceForwardFailedCount,
                 COALESCE(MAX(a.ForwardFailedCount), 0) AS AgentForwardFailedCount
             FROM internal.AgentLatest a
             LEFT JOIN internal.SourceLatest s
@@ -210,7 +210,7 @@ internal static class InternalViewSql
             SELECT
                 *,
                 {SafeRatio("ForwardedCount", "ReadCount")} AS ForwardingYield,
-                {SafeRatio("ForwardFailedCount", "ForwardedCount + ForwardFailedCount")} AS ForwardFailureRate,
+                {SafeRatio("ForwardFailedCount", "CAST(ForwardedCount AS HUGEINT) + ForwardFailedCount")} AS ForwardFailureRate,
                 {SafeRatio("ReadErrorCount", "ReadCount")} AS ReadErrorRate
             FROM internal.SourceLatest
             """,
@@ -221,12 +221,12 @@ internal static class InternalViewSql
                 COALESCE(NULLIF(ProfileId, ''), '(unassigned)') AS ProfileId,
                 COUNT(*) AS SourceCount,
                 COUNT(DISTINCT AgentId) AS AgentCount,
-                COALESCE(SUM(ReadCount), 0) AS TotalRead,
-                COALESCE(SUM(KeptAfterFilterCount), 0) AS TotalKept,
-                COALESCE(SUM(DiscardedCount), 0) AS TotalDiscarded,
-                COALESCE(SUM(ForwardedCount), 0) AS TotalForwarded,
-                COALESCE(SUM(ForwardFailedCount), 0) AS TotalForwardFailed,
-                COALESCE(SUM(ReadErrorCount), 0) AS TotalReadErrors,
+                CAST(COALESCE(SUM(ReadCount), 0) AS BIGINT) AS TotalRead,
+                CAST(COALESCE(SUM(KeptAfterFilterCount), 0) AS BIGINT) AS TotalKept,
+                CAST(COALESCE(SUM(DiscardedCount), 0) AS BIGINT) AS TotalDiscarded,
+                CAST(COALESCE(SUM(ForwardedCount), 0) AS BIGINT) AS TotalForwarded,
+                CAST(COALESCE(SUM(ForwardFailedCount), 0) AS BIGINT) AS TotalForwardFailed,
+                CAST(COALESCE(SUM(ReadErrorCount), 0) AS BIGINT) AS TotalReadErrors,
                 {SafeRatio("COALESCE(SUM(ForwardedCount), 0)", "COALESCE(SUM(ReadCount), 0)")} AS ForwardingYield,
                 {SafeRatio("COALESCE(SUM(DiscardedCount), 0)", "COALESCE(SUM(ReadCount), 0)")} AS DiscardRatio,
                 {SafeRatio("COALESCE(SUM(ForwardFailedCount), 0)", "COALESCE(SUM(ForwardedCount), 0) + COALESCE(SUM(ForwardFailedCount), 0)")} AS ForwardFailureRate,
@@ -243,10 +243,10 @@ internal static class InternalViewSql
                 a.HealthStatus AS AgentHealthStatus,
                 a.DroppedCount,
                 a.BufferPressure,
-                COALESCE(SUM(s.ReadCount), 0) AS TotalRead,
-                COALESCE(SUM(s.ForwardedCount), 0) AS TotalForwarded,
-                COALESCE(SUM(s.DiscardedCount), 0) AS TotalDiscarded,
-                COALESCE(SUM(s.ForwardFailedCount), 0) AS TotalForwardFailed,
+                CAST(COALESCE(SUM(s.ReadCount), 0) AS BIGINT) AS TotalRead,
+                CAST(COALESCE(SUM(s.ForwardedCount), 0) AS BIGINT) AS TotalForwarded,
+                CAST(COALESCE(SUM(s.DiscardedCount), 0) AS BIGINT) AS TotalDiscarded,
+                CAST(COALESCE(SUM(s.ForwardFailedCount), 0) AS BIGINT) AS TotalForwardFailed,
                 {SafeRatio("a.DroppedCount", "a.DroppedCount + COALESCE(SUM(s.ForwardedCount), 0)")} AS BufferDropRatio
             FROM internal.AgentLatest a
             LEFT JOIN internal.SourceLatest s

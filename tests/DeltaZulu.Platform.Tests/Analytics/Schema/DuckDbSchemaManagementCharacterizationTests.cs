@@ -667,7 +667,7 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
         Assert.AreEqual(ddlCount, Apply());
         CollectionAssert.AreEqual(before.ToArray(), recorder.ReadRecordedProvenance().ToArray());
         Assert.AreEqual(500L, SchemaConventions.RawTables.Sum(t => applier.CountRows(t.ObjectName)));
-        foreach (var view in SchemaConventions.CanonicalViews)
+        foreach (var view in SchemaConventions.CanonicalViews.Cast<SchemaObjectDef>().Concat(SchemaConventions.InternalViews))
             Assert.IsEmpty(applier.Validate(view), view.QualifiedName);
 
         var drift = new SchemaProvenanceDriftDetector(recorder).DetectDrift(SchemaConventions.RawTables,

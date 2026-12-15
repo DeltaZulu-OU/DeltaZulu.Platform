@@ -33,7 +33,7 @@ public sealed class SchemaApplier
     /// <summary>
     /// Apply the declared catalogue as one transaction and verify actual table
     /// shape before accepting it. Existing incompatible tables are never rebuilt.
-    /// View result semantics are qualified separately from table constraints.
+    /// Validate internal-view shape and physical types; view nullability is not a table constraint.
     /// </summary>
     public int ApplyCatalog(
         IEnumerable<RawTableDef> rawTables,
@@ -62,6 +62,9 @@ public sealed class SchemaApplier
 
         foreach (var table in raw.Cast<SchemaObjectDef>().Concat(tables))
             ThrowIfInvalid(table);
+
+        foreach (var view in internals)
+            ThrowIfInvalid(view);
 
         if (tables.Any(t => t.QualifiedName.Equals(InternalSchemaCatalog.SchemaProvenance.QualifiedName,
             StringComparison.OrdinalIgnoreCase)))

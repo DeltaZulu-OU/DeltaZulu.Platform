@@ -321,6 +321,7 @@ public static class InternalSchemaCatalog
         "SourceUtilization",
         InternalViewKind.SourceUtilization,
         [
+            .. SourceLatest.Columns,
             new("ForwardingYield", DuckDbType.Double, KustoType.Real, Nullable: false,
                 Description: "Fraction of read events that were successfully forwarded (ForwardedCount / ReadCount)."),
             new("ForwardFailureRate", DuckDbType.Double, KustoType.Real, Nullable: false,

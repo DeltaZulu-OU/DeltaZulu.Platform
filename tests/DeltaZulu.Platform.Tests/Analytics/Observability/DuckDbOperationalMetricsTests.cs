@@ -91,6 +91,38 @@ public sealed class DuckDbOperationalMetricsTests
         Assert.Contains("WindowsEventLog:Application", rows.Select(static r => r.SourceIdentity).ToArray());
     }
 
+    [TestMethod]
+    public void InternalViews_MatchEveryDeclaredPhysicalColumn()
+    {
+        using var factory = new DuckDbConnectionFactory("DataSource=:memory:", startupSql: []);
+        var applier = ApplySchema(factory);
+        foreach (var view in SchemaConventions.InternalViews)
+        {
+            var mismatches = applier.Validate(view);
+            Assert.IsEmpty(mismatches, $"{view.QualifiedName}: {string.Join("; ", mismatches.Select(m => m.Message))}");
+        }
+    }
+
+    [TestMethod]
+    public async Task InternalCounters_PreserveLongBoundaryAndRejectOverflow()
+    {
+        using var factory = new DuckDbConnectionFactory("DataSource=:memory:", startupSql: []);
+        var applier = ApplySchema(factory);
+        using var writer = new DuckDbSourceObservationWriter(applier);
+        await writer.AppendAsync(Source("tenant-a", "agent-1", "Security", long.MaxValue, 0),
+            TestContext.CancellationToken);
+
+        var reader = new DuckDbOperationalMetricsReader(factory);
+        Assert.AreEqual(long.MaxValue, reader.ReadSourceHealthSummary("tenant-a").TotalRead);
+
+        await writer.AppendAsync(Source("tenant-a", "agent-2", "Security", 1, 0),
+            TestContext.CancellationToken);
+        // SUM accumulates at native wide precision. Conversion to the declared
+        // Int64 result must fail explicitly rather than wrap or become NULL.
+        Assert.ThrowsExactly<DuckDB.NET.Data.DuckDBException>(() =>
+            applier.QueryDevelopmentScalar("SELECT TotalRead FROM internal.SourceHealthSummary WHERE TenantId = 'tenant-a'"));
+    }
+
     private static SchemaApplier ApplySchema(DuckDbConnectionFactory factory)
     {
         var applier = new SchemaApplier(factory);
