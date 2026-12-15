@@ -26,7 +26,7 @@ public sealed class DuckDbConnectionFactoryTests
     [Description("Custom startup SQL can be empty")]
     public void CustomStartupSql_CanBeEmpty()
     {
-        using var factory = new DuckDbConnectionFactory("DataSource=:memory:", []);
+        using var factory = new DuckDbConnectionFactory("DataSource=:memory:", startupSql: []);
         using var cmd = factory.GetConnection().CreateCommand();
         cmd.CommandText = "SELECT 1";
 

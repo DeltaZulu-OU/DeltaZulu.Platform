@@ -18,7 +18,15 @@ public sealed class DuckDbConnectionFactory : IDisposable
 
     public DuckDbConnectionFactory(
         string connectionString = "DataSource=:memory:",
-        IReadOnlyList<string>? startupSql = null,
+        IReadOnlyList<DuckDbAttachedDatabase>? attachedDatabases = null)
+        : this(connectionString, startupSql: null, attachedDatabases)
+    {
+    }
+
+    // Only controlled infrastructure and isolated fixtures may supply startup SQL.
+    internal DuckDbConnectionFactory(
+        string connectionString,
+        IReadOnlyList<string>? startupSql,
         IReadOnlyList<DuckDbAttachedDatabase>? attachedDatabases = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);

@@ -20,7 +20,7 @@ public enum SeedFixtureBatchApplyStatus
 /// Matching recorded batches are skipped. Missing batches are executed and recorded.
 /// Mismatched recorded batches are reported and blocked by default.
 /// </summary>
-public sealed class SeedFixtureBatchApplier
+internal sealed class SeedFixtureBatchApplier
 {
     private readonly SeedFixtureBatchRecorder _recorder;
     private readonly SchemaApplier _schemaApplier;

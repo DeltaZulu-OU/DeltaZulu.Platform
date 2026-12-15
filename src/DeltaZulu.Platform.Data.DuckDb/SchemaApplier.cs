@@ -248,11 +248,32 @@ public sealed class SchemaApplier
         ArgumentNullException.ThrowIfNull(expected);
 
         using var lease = _connectionFactory.AcquireConnection();
-        var actual = DescribeObject(DuckDbSqlText.QuoteObjectName(expected));
+        var connection = lease.Connection;
+        var validateNullability = expected is RawTableDef or InternalTableDef;
+        var expectedKind = validateNullability ? "TABLE" : "VIEW";
+        var actualKind = connection.ExecuteScalar<string>("""
+            SELECT CASE
+                WHEN EXISTS (SELECT 1 FROM duckdb_tables()
+                    WHERE database_name = current_database()
+                      AND lower(schema_name) = lower($Schema)
+                      AND lower(table_name) = lower($Name)) THEN 'TABLE'
+                WHEN EXISTS (SELECT 1 FROM duckdb_views()
+                    WHERE database_name = current_database()
+                      AND lower(schema_name) = lower($Schema)
+                      AND lower(view_name) = lower($Name)) THEN 'VIEW'
+                ELSE 'MISSING'
+            END
+            """, new { expected.Schema, expected.Name });
+        if (!string.Equals(expectedKind, actualKind, StringComparison.Ordinal))
+            return [new SchemaMismatch("OBJECT KIND", expectedKind, actualKind ?? "UNKNOWN",
+                $"Object kind mismatch in {expected.QualifiedName}")];
+
+        var database = connection.ExecuteScalar<string>("SELECT current_database()")
+            ?? throw new InvalidOperationException("DuckDB returned no current catalogue name.");
+        var actual = DescribeObject($"{DuckDbConnectionFactory.QuoteIdentifier(database)}.{DuckDbSqlText.QuoteObjectName(expected)}");
         var mismatches = new List<SchemaMismatch>();
 
         var canonicalTypes = new Dictionary<string, string>(StringComparer.Ordinal);
-        var validateNullability = expected is RawTableDef or InternalTableDef;
 
         for (var ordinal = 0; ordinal < expected.Columns.Count; ordinal++)
         {
@@ -307,8 +328,9 @@ public sealed class SchemaApplier
             }
         }
 
-        if (expected is InternalTableDef { PrimaryKeyColumns: { Count: > 0 } key })
+        if (validateNullability)
         {
+            var key = (expected as InternalTableDef)?.PrimaryKeyColumns ?? [];
             var json = lease.Connection.QuerySingleOrDefault<string>("""
                 SELECT CAST(to_json(constraint_column_names) AS VARCHAR)
                 FROM duckdb_constraints()

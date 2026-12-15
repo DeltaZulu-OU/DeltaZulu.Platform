@@ -597,6 +597,8 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
         Assert.IsFalse(methods.Any(m => restricted.Contains(m.Name)));
         Assert.IsFalse(typeof(QueryRuntime).GetMethods().Any(m =>
             m.GetParameters().Any(p => p.ParameterType == typeof(Func<DuckDBDataReader, bool>))));
+        Assert.IsFalse(typeof(DuckDbConnectionFactory).GetConstructors().Any(c =>
+            c.GetParameters().Any(p => p.ParameterType == typeof(IReadOnlyList<string>))));
     }
 
     [TestMethod]
@@ -611,6 +613,38 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
         Assert.IsTrue(first.All(x => x.ExistingRows == 0 && x.FinalRows == x.ExpectedRows));
         var second = applier.SeedDevelopmentMedallionSources();
         Assert.IsTrue(second.All(x => x.ExistingRows == x.ExpectedRows && x.FinalRows == x.ExpectedRows));
+    }
+
+    [TestMethod]
+    public void Validator_RejectsMissingObjectAndWrongObjectKind()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var expected = new InternalTableDef("schema_probe", "kind_probe",
+            [new("value", DuckDbType.Integer, KustoType.Int)]);
+        var missing = applier.Validate(expected);
+        Assert.HasCount(1, missing);
+        Assert.AreEqual("MISSING", missing[0].ActualType);
+
+        applier.ExecuteDevelopmentSql("CREATE VIEW schema_probe.kind_probe AS SELECT 42 AS value");
+        var wrongKind = applier.Validate(expected);
+        Assert.HasCount(1, wrongKind);
+        Assert.AreEqual("TABLE", wrongKind[0].ExpectedType);
+        Assert.AreEqual("VIEW", wrongKind[0].ActualType);
+    }
+
+    [TestMethod]
+    public void Validator_RejectsUnexpectedPrimaryKey()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var expected = RequiredTable("unexpected_key");
+        applier.ExecuteDevelopmentSql("CREATE TABLE schema_probe.unexpected_key (required_value INTEGER PRIMARY KEY)");
+        var mismatches = applier.Validate(expected);
+        Assert.HasCount(1, mismatches);
+        Assert.AreEqual("PRIMARY KEY", mismatches[0].ColumnName);
+        Assert.AreEqual(string.Empty, mismatches[0].ExpectedType);
+        Assert.AreEqual("required_value", mismatches[0].ActualType);
     }
 
     private static InternalTableDef RequiredTable(string name) =>

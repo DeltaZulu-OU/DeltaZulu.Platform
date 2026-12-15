@@ -1,5 +1,6 @@
 
 using System.Text;
+using System.Globalization;
 using DeltaZulu.Platform.Domain.Analytics.Mapping;
 using DeltaZulu.Platform.Domain.Analytics.Schema;
 using DeltaZulu.Platform.Domain.Common;
@@ -310,7 +311,16 @@ public sealed class SchemaEmitter
             return b ? "TRUE" : "FALSE";
         }
 
-        return lit.Value.ToString()!;
+        if (lit.Value is float f && !float.IsFinite(f) ||
+            lit.Value is double d && !double.IsFinite(d))
+            throw new NotSupportedException("Non-finite mapping literals require an explicit representation.");
+
+        return lit.Value switch
+        {
+            byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal =>
+                Convert.ToString(lit.Value, CultureInfo.InvariantCulture)!,
+            _ => throw new NotSupportedException($"Unsupported mapping literal type: {lit.Value.GetType().Name}")
+        };
     }
 
     private string EmitMappingBinary(BinaryExpr bin)

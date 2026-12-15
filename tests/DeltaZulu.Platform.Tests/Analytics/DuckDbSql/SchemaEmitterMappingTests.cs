@@ -1,3 +1,4 @@
+using System.Globalization;
 using DeltaZulu.Platform.Data.DuckDb.Sql;
 using DeltaZulu.Platform.Domain.Analytics.Mapping;
 using DeltaZulu.Platform.Domain.Analytics.Schema;
@@ -55,6 +56,24 @@ public sealed class SchemaEmitterMappingTests
         var sql = new SchemaEmitter().EmitParserView(view);
 
         Assert.Contains("json_exists(\"raw_log\", '$.weird''path')", sql);
+    }
+
+    [TestMethod]
+    public void EmitParserView_NumericLiteralsUseInvariantCulture()
+    {
+        var previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+            var view = new ParserViewDef("silver", "numeric_probe", "test", "TestEvent",
+                new MappingQueryDef("bronze.test_source", null, [Map("Value", Lit(12.5m))]),
+                [new("Value", DuckDbType.Decimal, KustoType.Decimal)]);
+            Assert.Contains("12.5 AS", new SchemaEmitter().EmitParserView(view));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     [TestMethod]
