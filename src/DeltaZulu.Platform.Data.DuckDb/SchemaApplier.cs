@@ -57,6 +57,26 @@ public sealed class SchemaApplier
         using var lease = _connectionFactory.AcquireConnection();
         var connection = lease.Connection;
         using var transaction = connection.BeginTransaction();
+
+        // Assess the existing declaration ledger before executing any DDL. A
+        // catalogue with no ledger is a first application, not proof of parity.
+        // Never overwrite the ledger to make an unapproved change appear current.
+        var hasRecordedCatalogue = connection.ExecuteScalar<long>("""
+            SELECT count(*) FROM duckdb_tables()
+            WHERE database_name = current_database()
+              AND lower(schema_name) = lower($Schema)
+              AND lower(table_name) = lower($Name)
+            """, new { InternalSchemaCatalog.SchemaProvenance.Schema, InternalSchemaCatalog.SchemaProvenance.Name },
+            transaction: transaction) != 0;
+        var recorder = new SchemaProvenanceRecorder(_connectionFactory, emitter);
+        if (hasRecordedCatalogue)
+        {
+            ThrowIfInvalid(InternalSchemaCatalog.SchemaProvenance);
+            var drift = new SchemaProvenanceDriftDetector(recorder, emitter)
+                .DetectDrift(raw, tables, parsers, canonical, internals);
+            new SchemaMigrationSafetyGuard().ThrowIfBlocked(new SchemaMigrationSafetyClassifier().Classify(drift));
+        }
+
         foreach (var statement in ddl)
             connection.Execute(statement, transaction: transaction);
 
@@ -69,7 +89,6 @@ public sealed class SchemaApplier
         if (tables.Any(t => t.QualifiedName.Equals(InternalSchemaCatalog.SchemaProvenance.QualifiedName,
             StringComparison.OrdinalIgnoreCase)))
         {
-            var recorder = new SchemaProvenanceRecorder(_connectionFactory, emitter);
             var fingerprints = recorder.BuildFingerprints(raw, tables, parsers, canonical, internals);
             SchemaProvenanceRecorder.WriteFingerprints(connection, transaction, fingerprints,
                 SchemaProvenanceRecorder.DefaultCatalogVersion);

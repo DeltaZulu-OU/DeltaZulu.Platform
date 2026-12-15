@@ -569,7 +569,7 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
         var changed = view with { Columns = [.. view.Columns, new("additional", DuckDbType.Varchar, KustoType.String)] };
         Assert.AreEqual(SchemaProvenanceDriftStatus.ChangedObject,
             detector.DetectDrift([], tables, [], [], [changed]).Single(d => d.ObjectName == view.QualifiedName).Status);
-        Assert.ThrowsExactly<InvalidOperationException>(() => applier.ApplyCatalog([],
+        Assert.ThrowsExactly<SchemaMigrationSafetyException>(() => applier.ApplyCatalog([],
             [InternalSchemaCatalog.SchemaProvenance, table with { Columns = [new("wrong", DuckDbType.Varchar, KustoType.String)] }],
             [], [], [changed]));
         Assert.IsTrue(detector.DetectDrift([], tables, [], [], [view]).All(d => d.Status == SchemaProvenanceDriftStatus.Unchanged));
@@ -675,6 +675,61 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
             SchemaConventions.InternalViews);
         Assert.HasCount(expectedCount, drift);
         Assert.IsTrue(drift.All(d => d.Status == SchemaProvenanceDriftStatus.Unchanged));
+    }
+
+    [TestMethod]
+    public void ApplyCatalog_BlocksChangedViewAndPreservesPreviousDefinitionAndLedger()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var table = RequiredTable("guard_source");
+        var column = new ColumnDef("value", DuckDbType.Integer, KustoType.Int);
+        var mapping = new DeltaZulu.Platform.Domain.Analytics.Mapping.MappingQueryDef(
+            table.ObjectName, null,
+            [new("value", new DeltaZulu.Platform.Domain.Analytics.Mapping.LiteralExpr(1))]);
+        var view = new ParserViewDef("schema_probe", "guard_view", "test", "test", mapping, [column]);
+        var tables = new[] { InternalSchemaCatalog.SchemaProvenance, table };
+        applier.ApplyCatalog([], tables, [view], []);
+        applier.ExecuteDevelopmentSql("INSERT INTO schema_probe.guard_source VALUES (42)");
+
+        var recorder = new SchemaProvenanceRecorder(factory);
+        var before = recorder.ReadRecordedProvenance().ToArray();
+        var changed = view with { Mapping = mapping with
+        {
+            Projections = [new("value", new DeltaZulu.Platform.Domain.Analytics.Mapping.LiteralExpr(2))]
+        } };
+        var additional = RequiredTable("guard_additional");
+        var blocked = Assert.ThrowsExactly<SchemaMigrationSafetyException>(() =>
+            applier.ApplyCatalog([], [.. tables, additional], [changed], []));
+        Assert.IsTrue(blocked.Report.ShouldBlock);
+        Assert.IsTrue(blocked.Report.UnsafeAssessments.Any(a => a.ObjectName == view.QualifiedName &&
+            a.DriftStatus == SchemaProvenanceDriftStatus.ChangedObject));
+        Assert.AreEqual(1L, applier.QueryDevelopmentScalar("SELECT value FROM schema_probe.guard_view"));
+        Assert.AreEqual("MISSING", applier.Validate(additional).Single().ActualType);
+        CollectionAssert.AreEqual(before, recorder.ReadRecordedProvenance().ToArray());
+    }
+
+    [TestMethod]
+    public void ApplyCatalog_AllowsAdditionsButBlocksOmissionOfRecordedObjects()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        var first = RequiredTable("guard_first");
+        var second = RequiredTable("guard_second");
+        var ledger = InternalSchemaCatalog.SchemaProvenance;
+        applier.ApplyCatalog([], [ledger, first], [], []);
+        applier.ExecuteDevelopmentSql("INSERT INTO schema_probe.guard_first VALUES (7)");
+
+        applier.ApplyCatalog([], [ledger, first, second], [], []);
+        Assert.IsEmpty(applier.Validate(second));
+        var recorder = new SchemaProvenanceRecorder(factory);
+        var before = recorder.ReadRecordedProvenance().ToArray();
+        var blocked = Assert.ThrowsExactly<SchemaMigrationSafetyException>(() =>
+            applier.ApplyCatalog([], [ledger, second], [], []));
+        Assert.IsTrue(blocked.Report.UnsafeAssessments.Any(a => a.ObjectName == first.QualifiedName &&
+            a.DriftStatus == SchemaProvenanceDriftStatus.MissingObject));
+        Assert.AreEqual(1L, applier.CountRows(first.ObjectName));
+        CollectionAssert.AreEqual(before, recorder.ReadRecordedProvenance().ToArray());
     }
 
     private static InternalTableDef RequiredTable(string name) =>
