@@ -62,6 +62,84 @@ public sealed class LocalStreamBronzeWriterTests
     }
 
     [TestMethod]
+    public async Task NativeSnapshot_RestoredReceiptsDeduplicateRetainedStreamReplay()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dz-restore-replay-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            LocalStreamHost CreateHost() => new(new LocalStreamOptions
+            {
+                StoragePath = Path.Combine(root, "stream"),
+                Topics = { new TopicOptions { Name = "agent.raw" } },
+                Subscriptions = { new SubscriptionOptions { Id = "lake.bronze", Topic = "agent.raw", Required = true } }
+            });
+            var live = "DataSource=" + Path.Combine(root, "live.duckdb");
+            var snapshot = Path.Combine(root, "snapshot.duckdb");
+            var restored = Path.Combine(root, "restored.duckdb");
+            var routes = new Dictionary<string, string> { ["raw.test"] = "bronze.test_raw" };
+            var first = new RawLogEnvelope("raw.test", DateTimeOffset.UtcNow, "test", "provider", "host", "{\"n\":1}", " \t first event \r\n");
+            var second = first with { RawLog = "{\"n\":2}", RawText = "second event" };
+            var table = new DeltaZulu.Platform.Domain.Analytics.Schema.RawTableDef(
+                "bronze", "test_raw",
+                DeltaZulu.Platform.Domain.Analytics.Schema.Definitions.Medallion.Bronze.BronzeSourceTables.SourceRecordColumns,
+                "Restore replay fixture");
+
+            await using (var host = CreateHost())
+            {
+                await host.StartAsync();
+                using var factory = new DuckDbConnectionFactory(live, startupSql: []);
+                var applier = new SchemaApplier(factory);
+                applier.EnsureTable(table);
+                using var writer = new LocalStreamBronzeWriter(factory, routes);
+                var publisher = new LocalStreamRawLogPublisher(host, "agent.raw");
+                await publisher.PublishAsync(new RawLogBatch("batch-1", first.Channel, [first]));
+                var reader = host.CreateConsumer<RawLogEnvelope>("lake.bronze");
+                await foreach (var entry in reader.ReadAsync("agent.raw"))
+                    await writer.WriteAsync(entry);
+
+                // Neither record has an advanced stream checkpoint. The snapshot
+                // contains the first occurrence and its matching durable receipt.
+                new DuckDbMaintenance(factory).CopyNativeDatabaseToNewFile(snapshot);
+                await publisher.PublishAsync(new RawLogBatch("batch-2", second.Channel, [second]));
+                await foreach (var entry in reader.ReadAsync("agent.raw"))
+                    await writer.WriteAsync(entry);
+                Assert.AreEqual(2L, applier.CountRows(table.ObjectName));
+            }
+
+            using (var factory = new DuckDbConnectionFactory("DataSource=" + snapshot, startupSql: []))
+            {
+                var applier = new SchemaApplier(factory);
+                Assert.AreEqual(1L, applier.CountRows(table.ObjectName));
+                Assert.AreEqual(1L, applier.QueryDevelopmentScalar("SELECT count(*) FROM internal.bronze_stream_receipts"));
+                new DuckDbMaintenance(factory).CopyNativeDatabaseToNewFile(restored);
+            }
+
+            await using (var host = CreateHost())
+            {
+                await host.StartAsync();
+                using var factory = new DuckDbConnectionFactory("DataSource=" + restored, startupSql: []);
+                using var writer = new LocalStreamBronzeWriter(factory, routes);
+                var consumer = new LocalStreamBronzeConsumer(host, writer, "agent.raw", "lake.bronze");
+                // The first retained record is already in the restored database;
+                // the second must be persisted. Neither may be lost or duplicated.
+                Assert.AreEqual(2, await consumer.DrainOnceAsync());
+                Assert.AreEqual(0, await consumer.DrainOnceAsync());
+                var applier = new SchemaApplier(factory);
+                Assert.AreEqual(2L, applier.CountRows(table.ObjectName));
+                Assert.AreEqual(2L, applier.QueryDevelopmentScalar("SELECT count(*) FROM internal.bronze_stream_receipts"));
+                var texts = factory.GetConnection().Query<string>("SELECT raw_text FROM bronze.test_raw ORDER BY CAST(json_extract(raw_log, '$.n') AS INTEGER)").ToArray();
+                CollectionAssert.AreEqual(new[] { first.RawText, second.RawText }, texts);
+                Assert.IsEmpty(applier.Validate(table));
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public async Task WriteAsync_InvalidJsonRollsBackAndAllowsRetry()
     {
         using var factory = new DuckDbConnectionFactory("DataSource=:memory:", startupSql: []);
