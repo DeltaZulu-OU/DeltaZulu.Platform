@@ -643,7 +643,7 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
         var mismatches = applier.Validate(expected);
         Assert.HasCount(1, mismatches);
         Assert.AreEqual("PRIMARY KEY", mismatches[0].ColumnName);
-        Assert.AreEqual(string.Empty, mismatches[0].ExpectedType);
+        Assert.IsEmpty(mismatches[0].ExpectedType);
         Assert.AreEqual("required_value", mismatches[0].ActualType);
     }
 
