@@ -72,29 +72,19 @@ public static partial class AnalyticsModuleBootstrapExtensions
 
     private static void SeedMedallionSources(SchemaApplier applier, ILogger logger)
     {
-        var expectedRowsByTable = MockDataSeeder.GetExpectedMedallionRowCountsByTable();
-
-        foreach (var (tableName, seedSql) in MockDataSeeder.GetMedallionSeedSqlByTable())
+        foreach (var result in applier.SeedDevelopmentMedallionSources())
         {
-            var expectedRows = expectedRowsByTable[tableName];
-            var table = SchemaObjectName.FromSimpleName(tableName);
-            var existingRows = applier.CountRows(table);
-
-            if (existingRows >= expectedRows)
+            var tableName = result.Table.QualifiedName;
+            if (result.ExistingRows >= result.ExpectedRows)
             {
-                LogSkippingSeed(logger, tableName, existingRows);
+                LogSkippingSeed(logger, tableName, result.ExistingRows);
                 continue;
             }
 
-            if (existingRows > 0)
-            {
-                LogRepairingUnderseededTable(logger, tableName, existingRows, expectedRows);
+            if (result.ExistingRows > 0)
+                LogRepairingUnderseededTable(logger, tableName, result.ExistingRows, result.ExpectedRows);
 
-            }
-
-            applier.ReplaceDevelopmentFixture(table, seedSql, clearExisting: existingRows > 0);
-            var insertedRows = applier.CountRows(table);
-            LogSeeded(logger, insertedRows, tableName);
+            LogSeeded(logger, result.FinalRows, tableName);
         }
     }
 

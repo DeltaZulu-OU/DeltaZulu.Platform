@@ -183,11 +183,10 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
         var applier = new SchemaApplier(factory);
         var table = RequiredTable("view_source");
         var view = new InternalViewDef("schema_probe", "view_probe",
-            "SELECT required_value FROM schema_probe.view_source",
-            table.Columns);
+            InternalViewKind.SourceLatest, table.Columns);
 
-        var emitter = new SchemaEmitter();
-        applier.ApplyStatements([emitter.EmitCreateTable(table), emitter.EmitInternalView(view)]);
+        applier.EnsureTable(table);
+        applier.ExecuteDevelopmentSql("CREATE VIEW schema_probe.view_probe AS SELECT required_value FROM schema_probe.view_source");
         // DuckDB may describe a view output as nullable even if its underlying
         // table enforces NOT NULL. View semantic contracts are qualified separately.
         Assert.IsEmpty(applier.Validate(view));
@@ -244,15 +243,12 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
     {
         using var factory = CreateFactory();
         var applier = new SchemaApplier(factory);
-        var view = new InternalViewDef("probe.segment", "view.part",
-            "SELECT 42 AS \"select\"",
-            [new("select", DuckDbType.Integer, KustoType.Int)]);
-        var emitter = new SchemaEmitter();
+        var view = InternalSchemaCatalog.SourceLatest with { Schema = "probe.segment", Name = "view.part" };
+        applier.ApplyCatalog([], [InternalSchemaCatalog.SourceObservations], [], [], [view]);
 
-        applier.ApplyStatements(emitter.EmitAll([], [], [], [], [view]));
-
-        Assert.AreEqual(42L, applier.QueryDevelopmentScalar("SELECT \"select\" FROM \"probe.segment\".\"view.part\""));
-        Assert.IsEmpty(applier.Validate(view));
+        Assert.AreEqual(0L, applier.CountRows(view.ObjectName));
+        Assert.AreEqual(1L, applier.QueryDevelopmentScalar(
+            "SELECT count(*) FROM duckdb_views() WHERE schema_name = 'probe.segment' AND view_name = 'view.part'"));
     }
 
     [TestMethod]
@@ -305,7 +301,7 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
         using var factory = CreateFactory();
         var applier = new SchemaApplier(factory);
         var expected = new InternalViewDef("schema_probe", "order_view",
-            "SELECT 1 AS first_value, 2 AS second_value",
+            InternalViewKind.SourceLatest,
             [new("first_value", DuckDbType.Integer, KustoType.Int),
              new("second_value", DuckDbType.Integer, KustoType.Int)]);
 
@@ -437,12 +433,10 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
         Assert.AreNotEqual(firstHash.ObjectName, secondHash.ObjectName);
         Assert.AreNotEqual(firstHash.SchemaHash, secondHash.SchemaHash);
 
-        var view = new InternalViewDef("schema_probe", "literal_probe", "SELECT 'a b' AS value",
+        var view = new InternalViewDef("schema_probe", "literal_probe", InternalViewKind.SourceLatest,
             [new("value", DuckDbType.Varchar, KustoType.String)]);
-        var emitter = new SchemaEmitter();
-        var changed = view with { SqlBody = "SELECT 'a  b' AS value" };
-        Assert.AreNotEqual(SchemaFingerprint.FromInternalView(view, emitter.EmitInternalView(view)).SchemaHash,
-            SchemaFingerprint.FromInternalView(changed, emitter.EmitInternalView(changed)).SchemaHash);
+        Assert.AreNotEqual(SchemaFingerprint.FromInternalView(view, "SELECT 'a b' AS value").SchemaHash,
+            SchemaFingerprint.FromInternalView(view, "SELECT 'a  b' AS value").SchemaHash);
     }
 
     [TestMethod]
@@ -562,9 +556,8 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
     {
         using var factory = CreateFactory();
         var applier = new SchemaApplier(factory);
-        var table = RequiredTable("provenance_probe");
-        var view = new InternalViewDef("schema_probe", "provenance_view",
-            "SELECT required_value FROM schema_probe.provenance_probe", table.Columns);
+        var table = InternalSchemaCatalog.SourceObservations;
+        var view = InternalSchemaCatalog.SourceLatest;
         var tables = new[] { InternalSchemaCatalog.SchemaProvenance, table };
         applier.ApplyCatalog([], tables, [], [], [view]);
 
@@ -573,13 +566,51 @@ public sealed class DuckDbSchemaManagementCharacterizationTests
         var detector = new SchemaProvenanceDriftDetector(recorder);
         var matching = detector.DetectDrift([], tables, [], [], [view]);
         Assert.IsTrue(matching.All(d => d.Status == SchemaProvenanceDriftStatus.Unchanged));
-        var changed = view with { SqlBody = "SELECT required_value + 1 AS required_value FROM schema_probe.provenance_probe" };
+        var changed = view with { Columns = [.. view.Columns, new("additional", DuckDbType.Varchar, KustoType.String)] };
         Assert.AreEqual(SchemaProvenanceDriftStatus.ChangedObject,
             detector.DetectDrift([], tables, [], [], [changed]).Single(d => d.ObjectName == view.QualifiedName).Status);
         Assert.ThrowsExactly<InvalidOperationException>(() => applier.ApplyCatalog([],
             [InternalSchemaCatalog.SchemaProvenance, table with { Columns = [new("wrong", DuckDbType.Varchar, KustoType.String)] }],
             [], [], [changed]));
         Assert.IsTrue(detector.DetectDrift([], tables, [], [], [view]).All(d => d.Status == SchemaProvenanceDriftStatus.Unchanged));
+    }
+
+    [TestMethod]
+    public void InternalViews_UseDeclaredKindsWithoutRawSqlInDomain()
+    {
+        var emitter = new SchemaEmitter();
+        var views = InternalSchemaCatalog.InternalViews;
+        Assert.AreEqual(Enum.GetValues<InternalViewKind>().Length, views.Count);
+        Assert.AreEqual(views.Count, views.Select(v => v.Kind).Distinct().Count());
+        foreach (var view in views)
+            Assert.Contains("CREATE OR REPLACE VIEW", emitter.EmitInternalView(view));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() =>
+            emitter.EmitInternalView(views[0] with { Kind = (InternalViewKind)int.MaxValue }));
+    }
+
+    [TestMethod]
+    public void ApplicationBoundary_DoesNotExposeRawSqlOrNativeReaders()
+    {
+        var methods = typeof(SchemaApplier).GetMethods();
+        var restricted = new[] { "ApplyStatements", "ExecuteDevelopmentSql", "ExecuteRaw",
+            "ExecuteParameterized", "QueryDevelopmentScalar", "QueryScalar", "ReplaceDevelopmentFixture" };
+        Assert.IsFalse(methods.Any(m => restricted.Contains(m.Name)));
+        Assert.IsFalse(typeof(QueryRuntime).GetMethods().Any(m =>
+            m.GetParameters().Any(p => p.ParameterType == typeof(Func<DuckDBDataReader, bool>))));
+    }
+
+    [TestMethod]
+    public void DevelopmentSeed_UsesBuiltInCatalogueAndSkipsExistingCompleteFixtures()
+    {
+        using var factory = CreateFactory();
+        var applier = new SchemaApplier(factory);
+        applier.ApplyCatalog(SchemaConventions.RawTables, [], [], []);
+        var first = applier.SeedDevelopmentMedallionSources();
+        Assert.HasCount(3, first);
+        Assert.AreEqual(500L, first.Sum(x => x.FinalRows));
+        Assert.IsTrue(first.All(x => x.ExistingRows == 0 && x.FinalRows == x.ExpectedRows));
+        var second = applier.SeedDevelopmentMedallionSources();
+        Assert.IsTrue(second.All(x => x.ExistingRows == x.ExpectedRows && x.FinalRows == x.ExpectedRows));
     }
 
     private static InternalTableDef RequiredTable(string name) =>

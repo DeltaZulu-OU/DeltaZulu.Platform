@@ -144,7 +144,7 @@ public sealed partial class QueryRuntime
         }
     }
 
-    public QueryStreamResult ExecuteStreamedDataOnly(string kql, Func<DuckDBDataReader, bool> onRow)
+    internal QueryStreamResult ExecuteStreamedDataOnly(string kql, Func<DuckDBDataReader, bool> onRow)
     {
         ArgumentNullException.ThrowIfNull(onRow);
         return ExecuteStreamedDataOnly(kql, (reader, logicalTypes) =>

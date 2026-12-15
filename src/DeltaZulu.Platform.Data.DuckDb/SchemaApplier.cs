@@ -1,4 +1,5 @@
 using Dapper;
+using DeltaZulu.Platform.Data.Seeding;
 using System.Text.Json;
 using DeltaZulu.Platform.Data.DuckDb.DuckDb;
 using DeltaZulu.Platform.Domain.Analytics.Schema.Definitions.Internal;
@@ -110,8 +111,30 @@ public sealed class SchemaApplier
         lease.Connection.Execute($"SET schema = {DuckDbConnectionFactory.QuoteStringLiteral(schema)}");
     }
 
+    /// <summary>Apply only the built-in development catalogue. No SQL is accepted from callers.</summary>
+    public IReadOnlyList<DevelopmentSeedResult> SeedDevelopmentMedallionSources()
+    {
+        using var lease = _connectionFactory.AcquireConnection();
+        var results = new List<DevelopmentSeedResult>();
+        foreach (var batch in MockDataSeeder.GetMedallionSeedFixtureBatches())
+        {
+            var table = SchemaObjectName.FromSimpleName(batch.TableName);
+            var existing = CountRows(table);
+            if (existing >= batch.RowCount)
+            {
+                results.Add(new(table, existing, batch.RowCount, existing));
+                continue;
+            }
+
+            ReplaceDevelopmentFixture(table, batch.Sql, clearExisting: existing > 0);
+            results.Add(new(table, existing, batch.RowCount, CountRows(table)));
+        }
+
+        return results;
+    }
+
     /// <summary>Replace a development-only fixture atomically; never used for production retention.</summary>
-    public void ReplaceDevelopmentFixture(SchemaObjectName table, string seedSql, bool clearExisting)
+    internal void ReplaceDevelopmentFixture(SchemaObjectName table, string seedSql, bool clearExisting)
     {
         ArgumentNullException.ThrowIfNull(table);
         ArgumentException.ThrowIfNullOrWhiteSpace(seedSql);
@@ -127,7 +150,7 @@ public sealed class SchemaApplier
     /// <summary>
     /// Execute generated DDL statements in order. Throws on first failure.
     /// </summary>
-    public void ApplyStatements(IEnumerable<string> statements)
+    internal void ApplyStatements(IEnumerable<string> statements)
     {
         ArgumentNullException.ThrowIfNull(statements);
 
@@ -143,7 +166,7 @@ public sealed class SchemaApplier
     /// Execute generated or development-only SQL.
     /// Production application features should not call this method directly.
     /// </summary>
-    public void ExecuteDevelopmentSql(string sql)
+    internal void ExecuteDevelopmentSql(string sql)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
 
@@ -156,7 +179,7 @@ public sealed class SchemaApplier
     /// Backward-compatible alias for development seeding paths.
     /// Prefer ExecuteDevelopmentSql in new code.
     /// </summary>
-    public void ExecuteRaw(string sql) => ExecuteDevelopmentSql(sql);
+    internal void ExecuteRaw(string sql) => ExecuteDevelopmentSql(sql);
 
     /// <summary>Insert complete typed rows in one transaction, including all chunks.</summary>
     internal void AppendRows(SchemaObjectDef table, IReadOnlyList<IReadOnlyDictionary<string, object?>> rows,
@@ -187,7 +210,7 @@ public sealed class SchemaApplier
     /// fields) must use this instead of ExecuteRaw/ExecuteDevelopmentSql, so that
     /// content is always bound as a parameter and never interpolated into SQL text.
     /// </summary>
-    public void ExecuteParameterized(string sql, object? param)
+    internal void ExecuteParameterized(string sql, object? param)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
 
@@ -200,7 +223,7 @@ public sealed class SchemaApplier
     /// Query a single integer value for development/bootstrap verification.
     /// Production application features should not call this method directly.
     /// </summary>
-    public long QueryDevelopmentScalar(string sql)
+    internal long QueryDevelopmentScalar(string sql)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
 
@@ -213,7 +236,7 @@ public sealed class SchemaApplier
     /// Backward-compatible alias for existing bootstrap row-count checks.
     /// Prefer QueryDevelopmentScalar in new code.
     /// </summary>
-    public long QueryScalar(string sql) => QueryDevelopmentScalar(sql);
+    internal long QueryScalar(string sql) => QueryDevelopmentScalar(sql);
 
     /// <summary>
     /// Validate that a view or table matches the expected column contract.
@@ -371,3 +394,5 @@ public sealed record SchemaMismatch(
     string ExpectedType,
     string ActualType,
     string Message);
+
+public sealed record DevelopmentSeedResult(SchemaObjectName Table, long ExistingRows, long ExpectedRows, long FinalRows);

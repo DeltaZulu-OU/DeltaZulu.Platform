@@ -105,14 +105,27 @@ public sealed record CanonicalViewDef(
     public IReadOnlyList<string> ParserViews => ParserSources.Select(static source => source.QualifiedName).ToArray();
 }
 
+public enum InternalViewKind
+{
+    SourceLatest,
+    AgentLatest,
+    SourceHealthSummary,
+    AgentHealthSummary,
+    ObservedCollectionCoverage,
+    OverviewSummary,
+    SourceUtilization,
+    SourceUtilizationByProfile,
+    AgentUtilization
+}
+
 /// <summary>
-/// A raw-SQL internal view (e.g. internal.SourceLatest).
+/// A declared internal analytical view (e.g. internal.SourceLatest).
 /// Not user-queryable; used for OLAP aggregation within the lake.
 /// </summary>
 public sealed record InternalViewDef(
     string Schema,
     string Name,
-    string SqlBody,
+    InternalViewKind Kind,
     IReadOnlyList<ColumnDef> Columns,
     string? Description = null)
     : SchemaObjectDef(Schema, Name, Columns, Description);

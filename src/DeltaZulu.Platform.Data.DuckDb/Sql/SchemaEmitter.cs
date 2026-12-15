@@ -160,13 +160,7 @@ public sealed class SchemaEmitter
     {
         ArgumentNullException.ThrowIfNull(view);
 
-        if (string.IsNullOrWhiteSpace(view.SqlBody))
-        {
-            throw new InvalidOperationException(
-                $"Internal view {view.QualifiedName} has no SQL body.");
-        }
-
-        return $"CREATE OR REPLACE VIEW {DuckDbSqlText.QuoteObjectName(view)} AS\n{view.SqlBody.Trim()}";
+        return $"CREATE OR REPLACE VIEW {DuckDbSqlText.QuoteObjectName(view)} AS\n{InternalViewSql.Body(view.Kind).Trim()}";
     }
 
     #endregion Internal view (internal.v_*)

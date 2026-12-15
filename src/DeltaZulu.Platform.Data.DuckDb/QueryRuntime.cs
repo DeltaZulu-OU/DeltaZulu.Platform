@@ -127,7 +127,7 @@ public sealed partial class QueryRuntime
     /// Execute a KQL query and stream rows to a callback to avoid full in-memory row materialization.
     /// The callback can use typed DuckDBDataReader getters directly, avoiding object[] row allocation and boxing.
     /// </summary>
-    public QueryStreamResult ExecuteStreamed(string kql, Func<DuckDBDataReader, bool> onRow)
+    internal QueryStreamResult ExecuteStreamed(string kql, Func<DuckDBDataReader, bool> onRow)
         => ExecuteStreamedDataOnly(kql, onRow);
 
     public QueryTabularResult ExecuteTabular(string kql, int? maxRows = null)
